@@ -4742,6 +4742,54 @@ export const receiptTaxRefund = pgTable('receipt_tax_refund', {
   setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * «Prixod savollari» (0180, docs/PRIXOD-TARTIBI.md) — what was answered, minus the two answers that already have a table
+ * (`receipt_tax_refund`, `receipt_client_invoice`). SIDE table (#1381), read behind `questionsReady()`; one writer,
+ * wms/receipts/questions.ts.
+ */
+export const receiptQuestions = pgTable('receipt_questions', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  goods: text('goods'),
+  customsOurs: boolean('customs_ours').notNull().default(false),
+  taxNo: boolean('tax_no').notNull().default(false),
+  /** NULL = not asked, [] = none of them. */
+  special: text('special').array(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  completedBy: uuid('completed_by').references(() => users.id, { onDelete: 'set null' }),
+  returnedAt: timestamp('returned_at', { withTimezone: true }),
+  returnedBy: uuid('returned_by').references(() => users.id, { onDelete: 'set null' }),
+  returnReason: text('return_reason'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+});
+
+/** One client, one VED (0180). One writer: wms/receipts/client-ved.ts. */
+export const clientVeds = pgTable(
+  'client_veds',
+  {
+    clientId: uuid('client_id')
+      .primaryKey()
+      .references(() => clients.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    assignedBy: uuid('assigned_by').references(() => users.id, { onDelete: 'set null' }),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('client_veds_user_idx').on(t.userId)],
+);
+
+/** «Ishda yo'q» (0180): the row stands until somebody takes it off. */
+export const staffAway = pgTable('staff_away', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  setBy: uuid('set_by').references(() => users.id, { onDelete: 'set null' }),
+  setAt: timestamp('set_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** The outside agents who do the refunds (0169). No login; hidden, never deleted. */
 export const taxRefundAgents = pgTable('tax_refund_agents', {
   id: uuid('id').primaryKey().defaultRandom(),

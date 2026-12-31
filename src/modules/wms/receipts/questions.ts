@@ -1,0 +1,428 @@
+import { sql } from 'drizzle-orm';
+import { db, type Db, type Tx } from '../../platform/db/client';
+import { receiptQuestions } from '../../platform/db/schema';
+import { writeAudit } from '../../platform/audit/service';
+import { isUuidShaped } from '../../platform/audit/fields';
+import { logger } from '../../platform/logger';
+import { cardLink } from '../../platform/notifications/links';
+import { usersWithPermission, usersWithRoles } from '../../platform/notifications/service';
+import { notifyStaffTelegram } from '../../platform/notifications/staff';
+import { seatUserIds } from '../../platform/settings/agent-seat';
+import { canLogInSql } from '../../platform/users/login';
+import { receiptRefileFacts } from '../deals/service';
+import { setClientInvoice } from './client-invoice';
+import { clientInvoiceReady } from './client-invoice-ready';
+import { vedsToday } from './client-ved';
+import { lotGoodsShownSql } from './lot-name';
+import {
+  askerOf,
+  daysLate,
+  SPECIAL_KINDS,
+  turnOf,
+  unasked,
+  vedToday,
+  type Answers,
+  type Question,
+  type SpecialKind,
+  type Turn,
+} from './question-rules';
+import { questionsReady } from './questions-ready';
+import { setTaxRefund } from './tax-refund';
+import { mayMarkTaxRefund, TaxRefundError, type TaxRefundActor, type TaxRefundFacts, type TaxRefundRefusal } from './tax-refund-door';
+import { taxRefundReady } from './taxrefund-ready';
+
+/**
+ * The four questions of a prixod (0180, docs/PRIXOD-TARTIBI.md): who answers,
+ * what stands, whose turn it is. The ONE writer of `receipt_questions`.
+ *
+ * Two answers are other tables' facts and stay theirs: «tax refund: ha» is
+ * `setTaxRefund`, «mijoz o'zi rastamojka qiladi» is `setClientInvoice` — their
+ * after-papers messages, locks and history come with them. This file stores
+ * only what those cannot say.
+ */
+export type QuestionRefusal = TaxRefundRefusal | 'too_short' | 'reason' | 'not_yet';
+export class QuestionError extends Error {
+  constructor(public readonly code: QuestionRefusal) {
+    super(code);
+  }
+}
+
+export interface AnswerPatch {
+  goods?: string | null;
+  customs?: 'ours' | 'client' | null;
+  tax?: 'yes' | 'no' | null;
+  special?: SpecialKind[] | null;
+}
+
+export interface QuestionCtx {
+  actor: TaxRefundActor;
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
+/** The admin and the VED send a prixod back; the logist and the sellers do not judge the answers. */
+export function maySendBack(actor: TaxRefundActor): boolean {
+  return !actor.warehouseScoped && actor.permissions.has('ved.docs');
+}
+
+const uuidList = (ids: readonly string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
+
+async function factsOf(receiptId: string): Promise<TaxRefundFacts> {
+  if (!isUuidShaped(receiptId)) throw new QuestionError('not_found');
+  if (!(await questionsReady()) || !(await taxRefundReady()) || !(await clientInvoiceReady())) {
+    throw new QuestionError('server_behind');
+  }
+  const read = await receiptRefileFacts(receiptId);
+  if (!read) throw new QuestionError('not_found');
+  return { ...read.facts, status: read.status, voided: read.voided };
+}
+
+/**
+ * Answers one or more questions, and — with an empty patch — says «tuzatdim»
+ * to the VED who sent it back: any write by the asking side takes the return
+ * off. The four being answered starts the VED's day.
+ */
+export async function answerQuestions(receiptId: string, patch: AnswerPatch, ctx: QuestionCtx): Promise<void> {
+  const facts = await factsOf(receiptId);
+  if (!mayMarkTaxRefund(ctx.actor, facts)) throw new QuestionError('not_allowed');
+  const goods = patch.goods === undefined ? undefined : (patch.goods ?? '').trim().slice(0, 2000) || null;
+  if (goods && goods.length < 2) throw new QuestionError('too_short');
+  const special = patch.special && SPECIAL_KINDS.filter((kind) => patch.special!.includes(kind));
+
+  try {
+    if (patch.tax !== undefined) await setTaxRefund(receiptId, patch.tax === 'yes', ctx);
+    if (patch.customs !== undefined) await setClientInvoice(receiptId, patch.customs === 'client', ctx);
+  } catch (err) {
+    if (err instanceof TaxRefundError) throw new QuestionError(err.code);
+    throw err;
+  }
+
+  const back = await db.transaction(async (tx) => {
+    const [row] = (await tx.execute(sql`
+      SELECT status, voided_at IS NOT NULL AS voided, warehouse_id::text AS warehouse_id
+        FROM receipts WHERE id = ${receiptId}::uuid FOR NO KEY UPDATE
+    `)) as unknown as { status: string; voided: boolean; warehouse_id: string }[];
+    if (!row || !mayMarkTaxRefund(ctx.actor, { ...facts, status: row.status, voided: row.voided })) {
+      throw new QuestionError('not_allowed');
+    }
+    // «Pod klyuch» said here outranks a «mijoz o'zi» set on the truck's card, which has no mark for the untick to find.
+    if (patch.customs === 'ours') {
+      await tx.execute(sql`
+        UPDATE receipts SET customs_by_client = NULL WHERE id = ${receiptId}::uuid AND customs_by_client IS TRUE
+      `);
+    }
+    await tx.insert(receiptQuestions).values({ receiptId, updatedBy: ctx.actor.id }).onConflictDoNothing();
+    const [was] = await tx.select().from(receiptQuestions).where(sql`${receiptQuestions.receiptId} = ${receiptId}::uuid`);
+    const next = {
+      goods: goods === undefined ? was!.goods : goods,
+      customsOurs: patch.customs === undefined ? was!.customsOurs : patch.customs === 'ours',
+      taxNo: patch.tax === undefined ? was!.taxNo : patch.tax === 'no',
+      special: special === undefined ? was!.special : special,
+    };
+    await tx
+      .update(receiptQuestions)
+      .set({ ...next, returnedAt: null, returnedBy: null, returnReason: null, updatedAt: new Date(), updatedBy: ctx.actor.id })
+      .where(sql`${receiptQuestions.receiptId} = ${receiptId}::uuid`);
+    await stampComplete(tx, receiptId, ctx.actor.id);
+
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    const line = (key: string, a: string | null, b: string | null) => {
+      if (a !== b) {
+        before[key] = a;
+        after[key] = b;
+      }
+    };
+    line('askGoods', was!.goods, next.goods);
+    line('askCustoms', was!.customsOurs ? 'pod klyuch' : null, next.customsOurs ? 'pod klyuch' : null);
+    line('askTax', was!.taxNo ? '✖' : null, next.taxNo ? '✖' : null);
+    line('askSpecial', specialMark(was!.special as SpecialKind[] | null), specialMark(next.special as SpecialKind[] | null));
+    line('askReturned', was!.returnReason, null);
+    if (Object.keys(after).length > 0) {
+      await writeAudit(tx, auditCtx(ctx, row.warehouse_id), {
+        entityType: 'receipt',
+        entityId: receiptId,
+        action: 'update',
+        before,
+        after,
+      });
+    }
+    return was!.returnedBy;
+  });
+
+  if (back && back !== ctx.actor.id) {
+    await tell(receiptId, [back], ctx.actor.id, (name) => [`✅ ${name}: savolingizga javob yozildi`, 'Endi navbat sizda.']);
+  }
+}
+
+/** The VED cannot write the tarkib from what was answered: the turn goes back, with the reason. */
+export async function sendBack(receiptId: string, reason: string, ctx: QuestionCtx): Promise<void> {
+  if (!maySendBack(ctx.actor)) throw new QuestionError('not_allowed');
+  const facts = await factsOf(receiptId);
+  if (facts.status !== 'confirmed' || facts.voided) throw new QuestionError('not_allowed');
+  const why = reason.trim().slice(0, 500);
+  if (why.length < 3) throw new QuestionError('reason');
+  const [row] = await questionRows({ receiptIds: [receiptId], now: new Date() });
+  if (!row) throw new QuestionError('not_found');
+  if (row.turn === 'ask') throw new QuestionError('not_yet');
+  await db.transaction(async (tx) => {
+    await tx.insert(receiptQuestions).values({ receiptId, updatedBy: ctx.actor.id }).onConflictDoNothing();
+    const moved = await tx
+      .update(receiptQuestions)
+      .set({ returnedAt: new Date(), returnedBy: ctx.actor.id, returnReason: why, completedAt: null, completedBy: null })
+      .where(sql`${receiptQuestions.receiptId} = ${receiptId}::uuid AND ${receiptQuestions.returnedAt} IS NULL`)
+      .returning({ id: receiptQuestions.receiptId });
+    if (moved.length === 0) return;
+    await writeAudit(tx, auditCtx(ctx, null), {
+      entityType: 'receipt',
+      entityId: receiptId,
+      action: 'update',
+      before: { askReturned: null },
+      after: { askReturned: why },
+    });
+  });
+  await tell(receiptId, await askersFor(row.askerId), ctx.actor.id, (name) => [
+    `↩️ ${name}: VEDga ma’lumot yetmadi`,
+    `Sabab: ${why}`,
+    'Mijozdan so‘rab, prixod kartasida yozing.',
+  ]);
+}
+
+const auditCtx = (ctx: QuestionCtx, warehouseId: string | null) => ({
+  actorId: ctx.actor.id,
+  ip: ctx.ip ?? null,
+  userAgent: ctx.userAgent ?? null,
+  warehouseId,
+});
+
+const MARKS: Record<SpecialKind, string> = { battery: '🔋', liquid: '💧', powder: '🧂', brand: '®️' };
+const specialMark = (kinds: SpecialKind[] | null) =>
+  kinds === null ? null : kinds.length === 0 ? '✖' : kinds.map((kind) => MARKS[kind]).join(' ');
+
+/** «All four answered» off the tables themselves — the two facts that live elsewhere included. */
+async function stampComplete(tx: Tx, receiptId: string, by: string): Promise<void> {
+  await tx.execute(sql`
+    UPDATE receipt_questions q
+       SET completed_at = CASE WHEN x.done THEN coalesce(q.completed_at, now()) END,
+           completed_by = CASE WHEN x.done THEN coalesce(q.completed_by, ${by}::uuid) END
+      FROM (SELECT (rq.goods IS NOT NULL OR NOT EXISTS (
+                      SELECT 1 FROM receipt_lots l WHERE l.receipt_id = r.id
+                         AND NOT EXISTS (SELECT 1 FROM lot_composition_lines g WHERE g.lot_id = l.id)))
+               AND rq.special IS NOT NULL
+               AND (rq.tax_no OR EXISTS (SELECT 1 FROM receipt_tax_refund t WHERE t.receipt_id = r.id))
+               AND (rq.customs_ours OR r.customs_by_client IS TRUE
+                    OR EXISTS (SELECT 1 FROM receipt_client_invoice i WHERE i.receipt_id = r.id)) AS done
+              FROM receipts r JOIN receipt_questions rq ON rq.receipt_id = r.id
+             WHERE r.id = ${receiptId}::uuid) x
+     WHERE q.receipt_id = ${receiptId}::uuid
+  `);
+}
+
+/** Who hears that a question is theirs: the seller, else the malumotchi — and while nobody holds that role, the admins. */
+async function askersFor(sellerId: string | null): Promise<string[]> {
+  if (sellerId) return [sellerId];
+  const clerks = await usersWithRoles(['info_clerk']);
+  return clerks.length > 0 ? clerks : usersWithPermission('receipts.ask');
+}
+
+async function tell(receiptId: string, userIds: string[], exceptUserId: string, words: (name: string) => string[]): Promise<void> {
+  try {
+    const [prixod] = (await db.execute(sql`
+      SELECT coalesce(c.client_code, r.unclaimed_marking, '?') AS code, r.number
+        FROM receipts r LEFT JOIN clients c ON c.id = r.client_id WHERE r.id = ${receiptId}::uuid
+    `)) as unknown as { code: string; number: string | null }[];
+    const link = cardLink('receipt', receiptId);
+    await notifyStaffTelegram({
+      userIds,
+      exceptUserId,
+      type: 'ReceiptQuestions',
+      text: [...words(`${prixod?.code ?? '?'} · prixod ${prixod?.number ?? ''}`.trim()), ...(link ? [link] : [])].join('\n'),
+      extra: { receiptId },
+    });
+  } catch (err) {
+    logger.warn({ err, receiptId }, '[questions] message failed — the answer stands');
+  }
+}
+
+export interface QuestionRow {
+  receiptId: string;
+  number: string | null;
+  clientId: string | null;
+  code: string | null;
+  clientName: string | null;
+  goodsName: string;
+  warehouse: string;
+  boxes: number;
+  kg: number;
+  m3: number;
+  receivedAt: Date;
+  answers: Answers;
+  unasked: Question[];
+  returned: { reason: string; by: string | null } | null;
+  noTarkib: number;
+  noCode: number;
+  lots: number;
+  turn: Turn;
+  /** The seller who asks; null = the malumotchi. */
+  askerId: string | null;
+  askerName: string | null;
+  /** The VED who works it today, and whom the client is tied to when that is somebody else. */
+  vedId: string | null;
+  vedName: string | null;
+  insteadOf: string | null;
+  /** Days past the deadline of whoever's turn it is. */
+  late: number;
+}
+
+/**
+ * The prixods still in China — on a shelf there, or on a truck between two
+ * Chinese warehouses — with whose turn each is; or exactly `receiptIds`,
+ * wherever they are (the card). One statement, no per-row read (#432).
+ */
+export async function questionRows(input: { receiptIds?: readonly string[]; now: Date }, exec: Db | Tx = db): Promise<QuestionRow[]> {
+  if (!(await questionsReady()) || !(await taxRefundReady()) || !(await clientInvoiceReady())) return [];
+  const ids = input.receiptIds?.filter((id) => isUuidShaped(id));
+  if (ids && ids.length === 0) return [];
+  const seats = await seatUserIds();
+  const { team, away } = await vedsToday();
+  const here = ids
+    ? sql`SELECT r.id AS receipt_id FROM receipts r WHERE r.id IN (${uuidList(ids)})`
+    : sql`
+      SELECT DISTINCT l.receipt_id
+        FROM boxes b
+        JOIN receipt_lots l ON l.id = b.lot_id
+        LEFT JOIN warehouses w ON w.id = b.current_warehouse_id
+        LEFT JOIN batches t ON t.id = b.current_batch_id AND t.status IN ('in_transit', 'arrived')
+        LEFT JOIN warehouses d ON d.id = t.dest_warehouse_id
+       WHERE b.status NOT IN ('issued', 'lost', 'void')
+         AND CASE WHEN t.id IS NOT NULL THEN d.country = 'CN' ELSE w.country = 'CN' END`;
+  const rows = (await exec.execute(sql`
+    WITH here AS MATERIALIZED (${here}),
+    lots AS (
+      SELECT l.receipt_id, count(*)::int AS lots, sum(l.box_count)::int AS boxes,
+             sum(l.total_weight_kg)::float8 AS kg, sum(l.total_volume_m3)::float8 AS m3,
+             (array_agg(${lotGoodsShownSql(sql`l`)} ORDER BY l.seq))[1] AS goods_name,
+             (count(*) FILTER (WHERE g.n IS NULL))::int AS no_tarkib,
+             (count(*) FILTER (WHERE g.bare > 0))::int AS no_code
+        FROM receipt_lots l
+        LEFT JOIN LATERAL (
+          SELECT count(*) AS n, count(*) FILTER (WHERE x.tnved_code IS NULL) AS bare
+            FROM lot_composition_lines x WHERE x.lot_id = l.id HAVING count(*) > 0
+        ) g ON true
+       WHERE l.receipt_id IN (SELECT receipt_id FROM here)
+       GROUP BY l.receipt_id
+    )
+    SELECT r.id::text AS receipt_id, r.number, r.client_id::text AS client_id, c.client_code, r.unclaimed_marking,
+           c.name AS client_name, w.code AS warehouse, r.received_at::text AS received_at,
+           r.customs_by_client IS TRUE OR i.receipt_id IS NOT NULL AS by_client,
+           tr.receipt_id IS NOT NULL AS tax_yes,
+           q.goods, coalesce(q.customs_ours, false) AS customs_ours, coalesce(q.tax_no, false) AS tax_no, q.special,
+           q.completed_at::text AS completed_at, q.returned_at::text AS returned_at, q.return_reason, rb.full_name AS returned_by,
+           l.lots, l.boxes, l.kg, l.m3, l.goods_name, l.no_tarkib, l.no_code,
+           m.id::text AS manager_id, m.full_name AS manager_name,
+           (m.id IS NOT NULL AND ${canLogInSql('m')} AND NOT EXISTS (
+              SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
+               WHERE ur.user_id = m.id AND ro.code = 'super_admin')) AS manager_sells,
+           cv.user_id::text AS tied_to
+      FROM here h
+      JOIN receipts r ON r.id = h.receipt_id
+      JOIN lots l ON l.receipt_id = r.id
+      JOIN warehouses w ON w.id = r.warehouse_id
+      LEFT JOIN clients c ON c.id = r.client_id
+      LEFT JOIN users m ON m.id = c.sales_manager_id
+      LEFT JOIN client_veds cv ON cv.client_id = r.client_id
+      LEFT JOIN receipt_questions q ON q.receipt_id = r.id
+      LEFT JOIN users rb ON rb.id = q.returned_by
+      LEFT JOIN receipt_tax_refund tr ON tr.receipt_id = r.id
+      LEFT JOIN receipt_client_invoice i ON i.receipt_id = r.id
+     WHERE r.status = 'confirmed' AND r.voided_at IS NULL
+     ORDER BY r.received_at, r.number
+  `)) as unknown as Record<string, never>[];
+  const names = new Map(
+    (
+      (await exec.execute(sql`
+        SELECT id::text AS id, full_name AS name FROM users WHERE id IN (SELECT user_id FROM client_veds)
+      `)) as unknown as { id: string; name: string }[]
+    ).map((row) => [row.id, row.name]),
+  );
+  return [...rows].map((raw) => {
+    const row = raw as unknown as {
+      receipt_id: string; number: string | null; client_id: string | null; client_code: string | null;
+      unclaimed_marking: string | null; client_name: string | null; warehouse: string; received_at: string;
+      by_client: boolean; tax_yes: boolean; goods: string | null; customs_ours: boolean; tax_no: boolean;
+      special: SpecialKind[] | null; completed_at: string | null; returned_at: string | null; return_reason: string | null;
+      returned_by: string | null; lots: number; boxes: number; kg: number; m3: number; goods_name: string;
+      no_tarkib: number; no_code: number; manager_id: string | null; manager_name: string | null; manager_sells: boolean;
+      tied_to: string | null;
+    };
+    const answers: Answers = {
+      goods: row.goods,
+      customs: row.by_client ? 'client' : row.customs_ours ? 'ours' : null,
+      tax: row.tax_yes ? 'yes' : row.tax_no ? 'no' : null,
+      special: row.special,
+    };
+    const facts = { answers, returned: row.returned_at !== null, lots: row.lots, noTarkib: row.no_tarkib, noCode: row.no_code };
+    const turn = turnOf(facts);
+    const askerId = askerOf({
+      managerId: row.manager_id,
+      managerSells: row.manager_sells && !seats.includes((row.manager_id ?? '').toLowerCase()),
+    });
+    const vedId = row.client_id ? vedToday(row.tied_to, row.client_id, team, away) : null;
+    const received = new Date(row.received_at);
+    const since =
+      turn === 'ask'
+        ? row.returned_at ? new Date(row.returned_at) : received
+        : row.completed_at ? new Date(row.completed_at) : received;
+    return {
+      receiptId: row.receipt_id,
+      number: row.number,
+      clientId: row.client_id,
+      code: row.client_code ?? row.unclaimed_marking,
+      clientName: row.client_name,
+      goodsName: row.goods_name,
+      warehouse: row.warehouse,
+      boxes: row.boxes,
+      kg: Number(row.kg),
+      m3: Number(row.m3),
+      receivedAt: received,
+      answers,
+      unasked: unasked(facts),
+      returned: row.returned_at ? { reason: row.return_reason ?? '', by: row.returned_by } : null,
+      noTarkib: row.no_tarkib,
+      noCode: row.no_code,
+      lots: row.lots,
+      turn,
+      askerId,
+      askerName: askerId ? row.manager_name : null,
+      vedId,
+      vedName: vedId ? (names.get(vedId) ?? null) : null,
+      insteadOf: vedId !== row.tied_to && row.tied_to ? (names.get(row.tied_to) ?? null) : null,
+      late: turn === 'done' ? 0 : daysLate(since, input.now),
+    };
+  });
+}
+
+/** Who may open the list: everybody a prixod's turn can fall on, and the logist who waits for them. */
+export function mayOpenQuestions(actor: Pick<TaxRefundActor, 'permissions'>): boolean {
+  return ['receipts.ask', 'ved.docs', 'plans.manage', 'crm.leads'].some((code) => actor.permissions.has(code));
+}
+
+/**
+ * Whose rows a reader gets. The office and the malumotchi see all of them; a
+ * seller sees his own clients' prixods and nobody else's.
+ */
+export function visibleRows(rows: QuestionRow[], actor: TaxRefundActor): QuestionRow[] {
+  const all = ['receipts.ask', 'ved.docs', 'plans.manage'].some((code) => actor.permissions.has(code));
+  return all ? rows : rows.filter((row) => row.askerId === actor.id);
+}
+
+/**
+ * «Meniki»: the seller's unanswered prixods; the VED's tarkibs; for the
+ * malumotchi every prixod with no seller to ask, and a seller's once he is
+ * late (the owner's «hop» to «1 kunda javob ololmasa, malumotchiga o'tadi»).
+ */
+export function isMine(row: QuestionRow, actor: TaxRefundActor, clerk: boolean): boolean {
+  if (row.turn === 'ved') return row.vedId === actor.id;
+  if (row.turn !== 'ask') return false;
+  return row.askerId === actor.id || (clerk && (row.askerId === null || row.late > 0));
+}

@@ -31,6 +31,7 @@ import { isAnalyst } from '@/modules/platform/ai/tools';
 import { mayOpenMyClients } from '@/modules/platform/clients/card-door';
 import { maySeeStaffMoney } from '@/modules/wms/staff/door';
 import { mayRunAgent } from '@/modules/wms/agent/config';
+import { mayOpenQuestions } from '@/modules/wms/receipts/questions';
 import { mayMoveTrack } from '@/modules/wms/receipts/tax-refund-track-door';
 import { AGENT_PAGE, agentDoorsFor } from '@/modules/wms/agent/web-door';
 
@@ -104,6 +105,9 @@ const GATES: Record<string, (a: Actor) => boolean> = {
   '/receive': (a) => has(a, 'receipts.create'),
   '/receipts': () => true,
   '/unclaimed': () => true,
+  // savollar/page.tsx and its ved/ (0180).
+  '/savollar': (a) => mayOpenQuestions(a),
+  '/savollar/ved': (a) => has(a, 'admin.users.manage'),
   '/issue': (a) => has(a, 'scan.issue'),
   '/crates': (a) => has(a, 'crates.manage'),
   '/inventory': (a) => has(a, 'scan.load'),

@@ -57,6 +57,7 @@ const EXPECTED: Record<RoleCode, Row> = {
   accountant: NONE,
   warehouse_manager: NONE,
   warehouse_operator: NONE,
+  info_clerk: NONE,
   viewer: NONE,
 };
 
@@ -155,6 +156,7 @@ describe('whose work the board draws (the review’s DEAL17-2)', () => {
     accountant: OFF,
     warehouse_manager: OFF,
     warehouse_operator: OFF,
+    info_clerk: OFF,
     viewer: OFF,
   };
 

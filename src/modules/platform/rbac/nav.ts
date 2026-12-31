@@ -208,6 +208,16 @@ export const NAV: NavGroupSpec[] = [
       },
       { href: '/stock', labelKey: 'title', namespace: 'stock', icon: 'boxes', primary: 3, shortKey: 'stock' },
       { href: '/receipts', labelKey: 'title', namespace: 'receipts', icon: 'doc' },
+      {
+        // «Prixod savollari» (0180, docs/PRIXOD-TARTIBI.md): whose turn each prixod still in China is. The door is
+        // `mayOpenQuestions` (wms/receipts/questions.ts), spelled out here because platform must not import wms.
+        href: '/savollar',
+        shortKey: 'savollar',
+        labelKey: 'title',
+        namespace: 'savollar',
+        icon: 'clipboard',
+        permissions: ['receipts.ask', 'ved.docs', 'plans.manage', 'crm.leads'],
+      },
       { href: '/unclaimed', labelKey: 'unclaimedTitle', namespace: 'receipts', icon: 'alert' },
       {
         href: '/trucks',
@@ -497,6 +507,7 @@ const PRIMARY_BY_ROLE: Record<string, string[]> = {
   // own home: the customs papers hang off the truck, the TNVED-less lines off
   // the deal. The chats are the header's 💬 on every page.
   ved_manager: ['/', '/hisoblash', '/batches', '/bitimlar', '/suhbatlar'],
+  info_clerk: ['/', '/savollar', '/receipts', '/stock'],
   // A read-only viewer had a TWO-icon bar: only `/` and `/stock` carry a
   // `primary` number among the ten screens they may open, and the generic
   // fallback can only pick from those. Naming their four makes half the phone
@@ -575,7 +586,7 @@ export const MENU_BY_ROLE: Record<string, string[]> = {
   // curation mistake, caught by the e2e that opens the page as him.
   logist: [
     '/', '/bugun', '/kalendar', '/bitimlar', '/plans', '/batches', '/arrivals', '/trucks', '/receive',
-    '/zavod', '/map', '/stock', '/receipts', '/admin/clients', '/dashboard', '/reports',
+    '/zavod', '/map', '/stock', '/receipts', '/savollar', '/admin/clients', '/dashboard', '/reports',
     '/suhbatlar', '/ai', '/zametkalar',
   ],
   // Customs papers hang off the batch; the rest is reference. The deal board
@@ -585,7 +596,7 @@ export const MENU_BY_ROLE: Record<string, string[]> = {
   // with WHICHEVER manager, and the vedchi reads them all (owner's widening).
   ved_manager: [
     '/', '/bugun', '/kalendar', '/hisoblash', '/hisoblash/tarix', '/bitimlar', '/batches',
-    '/stock', '/receipts', '/reports',
+    '/stock', '/receipts', '/savollar', '/reports',
     // Kontragentlar joined in round 39, his instruction: the VED manager
     // arranges the customs firms and knows what each one is owed.
     '/finance', '/kontragentlar', '/suhbatlar', '/ai', '/zametkalar',
@@ -615,7 +626,11 @@ export const MENU_BY_ROLE: Record<string, string[]> = {
     // login and simply not drawn; the three truck screens open through
     // `batches.view`. «Yo'lda» (/transit) is a tab hung off /trucks.
     '/stock', '/batches', '/trucks', '/map',
+    // Their clients' prixods with a question still open (0180).
+    '/savollar',
   ],
+  // The malumotchi (0180): asks the clients nobody else asks. The questions, and the prixods they are about.
+  info_clerk: ['/', '/savollar', '/receipts', '/stock', '/bugun'],
   accountant: [
     '/', '/bugun', '/kalendar', '/accounting', '/accounting/expenses', '/finance', '/kontragentlar', '/reports',
     '/dashboard', '/receipts', '/stock', '/ai',

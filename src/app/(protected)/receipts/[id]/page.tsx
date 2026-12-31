@@ -115,6 +115,9 @@ import { clientInvoiceCard, type InvoiceHome } from '@/modules/wms/receipts/clie
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { goodsPair } from '@/modules/platform/text/goods-pair';
+import { questionRows, maySendBack } from '@/modules/wms/receipts/questions';
+import { QuestionsPanel } from './questions-panel';
+import { turnFace } from '../../savollar/words';
 
 export default async function ReceiptDetailPage({
   params,
@@ -709,6 +712,18 @@ export default async function ReceiptDetailPage({
   const trLeaving = showTaxRefundRow
     ? (await chinaTrucksLoadingReceipt(id)).map((truck) => truckName(truck.code, truck.plate))
     : [];
+  // «Mijozdan so'raladi» (0180, docs/PRIXOD-TARTIBI.md): the four questions and whose turn the prixod is. It takes the
+  // two yes/no presses out of the ties — the cells there keep what an answer opens (the papers' warning, the invoice's
+  // file). null = a server one migration behind, or a prixod the door does not open for this reader: the ties are
+  // then exactly yesterday's.
+  const question = showTaxRefundRow ? ((await questionRows({ receiptIds: [id], now: new Date() }))[0] ?? null) : null;
+  const tsv = await getTranslations('savollar');
+  const askPhones =
+    question && client
+      ? (Array.isArray(client.phones) ? (client.phones as unknown[]) : [])
+          .filter((phone): phone is string => typeof phone === 'string' && phone.trim() !== '')
+          .map((phone) => ({ tel: phone.trim(), telegram: telegramPhoneUrl(phone) }))
+      : [];
   // Two independent stacks, never a 2×2 grid: «Hisob» hangs under the
   // «Bitim» whose calculations it lists, and a tall «Yuk turi» cannot open a
   // hole beside a short neighbour.
@@ -716,7 +731,11 @@ export default async function ReceiptDetailPage({
   // The tax-refund cell goes LAST on the right: the VED's «Bitim | Zavod
   // reysi» row stays aligned, and a reader with nothing else on the right
   // gets a right stack of its own (§J3).
-  const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow || showClientInvoiceRow;
+  // …and it stays for an unmarked prixod whose client has an invoice on another one: the tie marks it.
+  const invoiceInTies =
+    showClientInvoiceRow && (!question || clientInvoiced || (canMarkClientInvoice && (invoiceCard?.offers.length ?? 0) > 0));
+  const taxInTies = showTaxRefundRow && (!question || taxRefunded);
+  const tiesRight = showLoadRow || showPickupRow || taxInTies || invoiceInTies;
   // Who may ADD a file here: of the readers of a confirmed, live prixod, the
   // people who work prixods (warehouse, logist, VED, sellers, admins) — the
   // bot's «📎 Fayl qo‘shish» rule, ONE pair of predicates for both doors (the
@@ -907,6 +926,25 @@ export default async function ReceiptDetailPage({
         </section>
       )}
 
+      {/* 1b. What the client has to be asked, and whose turn it is (0180). */}
+      {question && (
+        <QuestionsPanel
+          key={question.answers.goods ?? ''}
+          receiptId={id}
+          answers={question.answers}
+          unasked={question.unasked}
+          turn={turnFace(question, tsv)}
+          returned={question.returned ? [question.returned.by, question.returned.reason].filter(Boolean).join(': ') : null}
+          mayAnswer
+          mayReturn={maySendBack(actor) && question.turn !== 'ask'}
+          phones={askPhones}
+          taxLeaving={taxRefunded ? trLeaving : []}
+          tiedInvoices={
+            invoiceCard?.home && invoiceCard.home.id === id ? invoiceCard.home.prixods.filter((p) => p.id !== id).length : 0
+          }
+        />
+      )}
+
       {/* 2. What it is tied to — ONE card where there were four. */}
       {(tiesLeft || tiesRight) && (
         <section
@@ -1045,7 +1083,7 @@ export default async function ReceiptDetailPage({
                   )}
                 </div>
               )}
-              {showClientInvoiceRow && (
+              {invoiceInTies && (
                 <ClientInvoiceBlock
                   key={invoiceCard?.home?.id ?? 'unmarked'}
                   receiptId={id}
@@ -1057,14 +1095,16 @@ export default async function ReceiptDetailPage({
                   papers={trPapers}
                   home={invoiceCard?.home ? invoiceFace(invoiceCard.home) : null}
                   offers={(invoiceCard?.offers ?? []).map(invoiceFace)}
+                  answered={question !== null}
                 />
               )}
-              {showTaxRefundRow && (
+              {taxInTies && (
                 <TaxRefundBlock
                   receiptId={id}
                   on={taxRefunded}
                   papers={trPapers}
                   leaving={trLeaving}
+                  answered={question !== null}
                 />
               )}
               {track && (

@@ -1067,6 +1067,12 @@ async function processEventBatch(): Promise<{ created: number; full: boolean }> 
         logger.error({ err, eventId: String(event.id) }, 'client invoice question failed');
       }
       try {
+        const { tieOnReceipt } = await import('../../wms/receipts/client-ved');
+        await tieOnReceipt({ payload: event.payload as Record<string, unknown> });
+      } catch (err) {
+        logger.error({ err, eventId: String(event.id) }, 'client VED tie failed');
+      }
+      try {
         const { handOverOnReceipt } = await import('../../wms/staff/handover');
         await handOverOnReceipt({ payload: event.payload as Record<string, unknown> });
       } catch (err) {

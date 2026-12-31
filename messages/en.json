@@ -675,7 +675,8 @@
       "warehouse_operator": "Warehouse operator",
       "sales_manager": "Sales manager",
       "accountant": "Accountant",
-      "viewer": "Viewer"
+      "viewer": "Viewer",
+      "info_clerk": "Info clerk"
     },
     "superAdminLocked": "Only a super admin may grant or remove the super_admin role",
     "noLogin": "no login",
@@ -1014,7 +1015,14 @@
       "taxRefundReason": "Tax refund will not happen",
       "taxRefundOverride": "Sent without tax refund",
       "contactStop": "Asked not to be written to",
-      "invoiceDraft": "Edited invoice"
+      "invoiceDraft": "Edited invoice",
+      "askGoods": "What is inside",
+      "askCustoms": "Customs",
+      "askTax": "Tax refund answer",
+      "askSpecial": "Goods needing a permit",
+      "askReturned": "Sent back by VED",
+      "clientVed": "Client’s VED",
+      "away": "Away"
     },
     "aiSeller": "AI seller"
   },
@@ -3314,7 +3322,8 @@
     "myDay": "My day",
     "deals": "Deals",
     "conversations": "Chats",
-    "calc": "Calc"
+    "calc": "Calc",
+    "savollar": "Questions"
   },
   "cargo": {
     "title": "Cargo",
@@ -5763,7 +5772,9 @@
       "spendMap": "Spending",
       "aiSotuvchi": "AI seller",
       "bitimsiz": "No deal",
-      "taxRefund": "Tax refund"
+      "taxRefund": "Tax refund",
+      "savollar": "Cargo questions",
+      "clientVeds": "Clients and VED"
     },
     "more": "More"
   },
@@ -9034,6 +9045,96 @@
       "refused": "Not sent: the server refused the letter (the address may be wrong)",
       "busy": "Another answer is being written or sent",
       "failed": "That did not work, try again"
+    }
+  },
+  "savollar": {
+    "title": "Cargo questions",
+    "hint": "Every receipt still in China: whose turn it is and what is missing.",
+    "search": "Code, receipt, goods or person",
+    "capped": "Showing {shown} of {total}",
+    "empty": "No receipts here",
+    "emptyMine": "Nothing is waiting for you",
+    "unclaimed": "Unclaimed",
+    "missing": "Missing",
+    "tabs": {
+      "mine": "Mine",
+      "ask": "Waiting for answers",
+      "ved": "With VED",
+      "late": "Late",
+      "done": "Done"
+    },
+    "short": {
+      "goods": "goods list",
+      "customs": "customs",
+      "tax": "tax refund answer",
+      "special": "battery/liquid/brand answer",
+      "tarkib": "composition",
+      "code": "TNVED code"
+    },
+    "turn": "Turn",
+    "turnDone": "Answered; composition and TNVED code are written",
+    "whoSeller": "{name} (seller) asks the client",
+    "whoClerk": "the info clerk asks the client",
+    "whoVed": "{name} (VED) writes the composition and code",
+    "whoVedInstead": "{name} (VED) writes the composition and code, {away} is away",
+    "whoVedNobody": "VED, but nobody is tied to this client",
+    "inTime": "in time",
+    "late": "{n} days late",
+    "unasked": "not asked",
+    "goods": "What is inside?",
+    "goodsHint": "Each good and its count. If there is a packing list, attach it below and write “in the file”",
+    "customs": "Who clears customs?",
+    "customsOurs": "We do (turnkey)",
+    "customsClient": "The client",
+    "invoiceDoor": "Add the client’s invoice",
+    "tax": "Is there a tax refund?",
+    "yes": "Yes",
+    "no": "No",
+    "specialTitle": "Any goods that need a permit?",
+    "special": {
+      "battery": "Battery",
+      "liquid": "Liquid",
+      "powder": "Powder",
+      "brand": "Known brand"
+    },
+    "specialNone": "No, ordinary goods",
+    "save": "Save",
+    "fixed": "Fixed",
+    "return": "Not enough information, send back",
+    "returnHint": "What is missing? E.g. no count for the 2nd good",
+    "returnSend": "Send back",
+    "taxConfirm": "This cargo is on a truck about to leave: {trucks}. It will go without a tax refund. Continue?",
+    "untieConfirm": "{n} more receipts stand on this invoice and will be left without one. Continue?",
+    "errors": {
+      "not_allowed": "This receipt is not yours",
+      "not_found": "Not found",
+      "server_behind": "The server is updating, try again shortly",
+      "too_short": "Write what the goods are",
+      "reason": "Write the reason",
+      "not_yet": "There are no answers yet, nothing to send back",
+      "validation": "Invalid data",
+      "forbidden": "Not allowed",
+      "busy": "Busy, press again",
+      "not_a_ved": "This person has no VED role",
+      "nobody": "Tick at least one VED"
+    },
+    "ved": {
+      "title": "Clients and VED",
+      "teamHint": "Each client is tied to one VED. Tick those who take clients.",
+      "load": "{clients} clients, {prixods} receipts in 90 days",
+      "away": "Away",
+      "back": "Back at work",
+      "isAway": "away, others take the work",
+      "share": "Share out {n} untied clients",
+      "again": "Share everybody anew",
+      "againConfirm": "Every client is shared out anew, hand-made choices included. Continue?",
+      "shared": "✅ {n} clients shared out",
+      "saved": "✅ Saved",
+      "pick": "Choose a VED",
+      "none": "Not tied",
+      "all": "All",
+      "search": "Client code or name",
+      "prixods": "{n} receipts in 90 days"
     }
   }
 }

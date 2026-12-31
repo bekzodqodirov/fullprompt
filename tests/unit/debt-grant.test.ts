@@ -41,6 +41,7 @@ const EXPECTED: Record<string, [boolean, boolean, boolean]> = {
   logist: [false, false, false],
   warehouse_manager: [false, false, false],
   warehouse_operator: [false, false, false],
+  info_clerk: [false, false, false],
   ved_manager: [false, false, false],
   viewer: [false, false, false],
 };

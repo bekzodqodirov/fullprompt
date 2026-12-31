@@ -29,6 +29,7 @@ export function TaxRefundBlock({
   on,
   papers,
   leaving,
+  answered = false,
 }: {
   receiptId: string;
   on: boolean;
@@ -36,6 +37,8 @@ export function TaxRefundBlock({
   papers: { code: string; plate: string | null; day: string }[];
   /** The trucks AS PRINTED (`truckName`), forming/loading out of a Chinese warehouse with this prixod aboard. */
   leaving: string[];
+  /** The yes/no is pressed in «Mijozdan so'raladi» above (0180): this cell keeps the papers' warning and no button. */
+  answered?: boolean;
 }) {
   const t = useTranslations('taxRefund');
   const router = useRouter();
@@ -54,7 +57,12 @@ export function TaxRefundBlock({
 
   const press = () => {
     const next = !on;
-    if (!next && leaving.length > 0 && !window.confirm(t('untickConfirm', { trucks: leaving.join(', ') }))) return;
+    if (
+      !next &&
+      leaving.length > 0 &&
+      !window.confirm(t('untickConfirm', { trucks: leaving.join(', ') }))
+    )
+      return;
     setRefusal(null);
     start(async () => {
       const result = await setTaxRefundAction(receiptId, next);
@@ -64,7 +72,11 @@ export function TaxRefundBlock({
   };
 
   return (
-    <section className="space-y-1.5 text-sm" data-testid="receipt-tax-refund" data-on={on ? '1' : '0'}>
+    <section
+      className="space-y-1.5 text-sm"
+      data-testid="receipt-tax-refund"
+      data-on={on ? '1' : '0'}
+    >
       <p className="section-title">{t('label')}</p>
       <p>
         {on ? (
@@ -74,7 +86,10 @@ export function TaxRefundBlock({
         )}
       </p>
       {papers.length > 0 && (
-        <div className="space-y-0.5 text-2xs font-semibold text-warn" data-testid="receipt-tax-refund-papers">
+        <div
+          className="space-y-0.5 text-2xs font-semibold text-warn"
+          data-testid="receipt-tax-refund-papers"
+        >
           {papers.map((truck) => (
             <p key={truck.code} className="[overflow-wrap:anywhere]">
               ⚠️ {t('papersSent', { code: truckName(truck.code, truck.plate), day: truck.day })}
@@ -82,19 +97,25 @@ export function TaxRefundBlock({
           ))}
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className="btn-secondary btn-sm"
-          disabled={pending}
-          data-testid="receipt-tax-refund-toggle"
-          onClick={press}
-        >
-          {on ? t('untick') : `🧾 ${t('tick')}`}
-        </button>
-      </div>
+      {!answered && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            disabled={pending}
+            data-testid="receipt-tax-refund-toggle"
+            onClick={press}
+          >
+            {on ? t('untick') : `🧾 ${t('tick')}`}
+          </button>
+        </div>
+      )}
       {refusal && (
-        <p role="alert" className="text-sm font-semibold text-bad" data-testid="receipt-tax-refund-error">
+        <p
+          role="alert"
+          className="text-sm font-semibold text-bad"
+          data-testid="receipt-tax-refund-error"
+        >
           {words[refusal]}
         </p>
       )}

@@ -51,6 +51,8 @@ describe('the tax-refund door — his 2b, over every seeded role', () => {
     // «skladchi qo‘ymaydi» — scoped, whatever the matrix gives them.
     warehouse_manager: { others: false, own: false },
     warehouse_operator: { others: false, own: false },
+    // The malumotchi (0180) answers for the clients nobody else asks.
+    info_clerk: { others: true, own: true },
     // The seller: his own prixod only.
     sales_manager: { others: false, own: true },
     accountant: { others: false, own: false },
@@ -109,6 +111,7 @@ describe('«🧮 Hisoblatishga yuborish» — the door (§J9)', () => {
     ved_manager: { others: false, own: false },
     warehouse_manager: { others: false, own: false },
     warehouse_operator: { others: false, own: false },
+    info_clerk: { others: false, own: false },
     sales_manager: { others: false, own: true },
     accountant: { others: false, own: false },
     viewer: { others: false, own: false },

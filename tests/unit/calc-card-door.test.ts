@@ -40,6 +40,7 @@ describe('calcCardHref — no calc surface draws a door its destination bounces'
     logist: '/crm/leads/L',
     warehouse_manager: null,
     warehouse_operator: null,
+    info_clerk: null,
     viewer: null,
   };
 

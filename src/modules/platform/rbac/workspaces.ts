@@ -142,11 +142,14 @@ export const WORKSPACES: WorkspaceSpec[] = [
       { href: '/stock', key: 'stock', claims: ['/boxes'] },
       { href: '/receive', key: 'receive' },
       { href: '/receipts', key: 'receipts' },
+      { href: '/savollar', key: 'savollar' },
       { href: '/unclaimed', key: 'unclaimed' },
       { href: '/issue', key: 'issue' },
       { href: '/crates', key: 'crates' },
       { href: '/inventory', key: 'inventory' },
     ],
+    // Which VED works which client (0180) — the staff list's own door.
+    settings: [{ href: '/savollar/ved', key: 'clientVeds', need: [['admin.users.manage']], via: ['/savollar'] }],
   },
   {
     key: 'yol',

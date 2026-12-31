@@ -30,7 +30,7 @@ describe('the prixod card (§J3)', () => {
     expect(page).toMatch(
       /const showTaxRefundRow =\s*trOn &&\s*mayMarkTaxRefund\(actor, \{ \.\.\.refileFacts, status: receipt\.status, voided: receipt\.voidedAt !== null \}\);/,
     );
-    expect(page).toContain('const tiesRight = showLoadRow || showPickupRow || showTaxRefundRow || showClientInvoiceRow;');
+    expect(page).toContain('const tiesRight = showLoadRow || showPickupRow || taxInTies || invoiceInTies;');
   });
 
   it('the cell closes the RIGHT stack — after «Yuk turi» and «Zavod reysi», with only its own stage (0169) under it', () => {

@@ -61,6 +61,7 @@ describe('the tabs each seeded role is offered', () => {
     // «Lenta» is the office's and the truck's two warehouses' (his 1.1 a) — never a seller's.
     warehouse_manager: [...SHELF, 'lenta'],
     warehouse_operator: [...SHELF, 'lenta'],
+    info_clerk: SHELF,
     sales_manager: SHELF,
     accountant: ['tarkib', 'yuklash', 'xarajat', 'narx', 'mashina', 'lenta'],
     viewer: ['tarkib', 'yuklash', 'xarajat', 'mashina', 'lenta'],

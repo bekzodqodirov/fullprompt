@@ -79,6 +79,8 @@ const MUST = [
 const ALLOWED = new Set([
   ...MUST,
   'src/app/(protected)/receipts/[id]/lot-edit-form.tsx',
+  // Whose turn a prixod is (0180): counts the lots with no tarkib and the lines with no code, reads no content.
+  'src/modules/wms/receipts/questions.ts',
   'src/app/(protected)/batches/[id]/tnved/tnved-editor.tsx',
   // The editor's own pure half (its row, the row's key, the re-seed and the
   // walk's decisions — 2026-11-10): the same audience as the editor, and it

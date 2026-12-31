@@ -50,8 +50,8 @@ test('marked on the prixod: the card, the truck and «Jo‘natish» say the invo
   await login(page);
   await page.goto(`/receipts/${minted.receiptId}`);
   const cell = page.getByTestId('receipt-client-invoice');
-  await expect(cell).toHaveAttribute('data-on', '0');
-  await page.getByTestId('receipt-client-invoice-toggle').click();
+  await expect(cell).toHaveCount(0);
+  await page.getByTestId('question-customs-client').click();
   await expect(cell).toHaveAttribute('data-on', '1');
   await expect(page.getByTestId('receipt-client-invoice-missing')).toBeVisible();
   await fitsTheScreen(page);

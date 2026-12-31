@@ -58,6 +58,7 @@ const EXPECTED: Record<string, { card: boolean; yuklar: boolean; ledger: Whose[]
   ved_manager: { card: false, yuklar: false, ledger: ['own', 'other', 'unowned'] },
   warehouse_manager: { card: false, yuklar: false, ledger: [] },
   warehouse_operator: { card: false, yuklar: false, ledger: [] },
+  info_clerk: { card: false, yuklar: false, ledger: [] },
   sales_manager: { card: true, yuklar: true, ledger: ['own'] },
   accountant: { card: false, yuklar: false, ledger: ['own', 'other', 'unowned'] },
   viewer: { card: false, yuklar: false, ledger: [] },
