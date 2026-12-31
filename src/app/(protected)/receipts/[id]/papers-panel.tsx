@@ -33,7 +33,7 @@ export function PapersPanel({
   const open = asked.filter((item) => item.open).length;
   const rest = items.filter((item) => !isAsked(item.level));
   return (
-    <section id="hujjatlar" className="card scroll-mt-20 space-y-3 !p-3 text-sm" data-testid="receipt-papers" data-open={open}>
+    <section id="hujjatlar" className="card scroll-mt-20 space-y-3 !p-3 text-sm max-md:order-1" data-testid="receipt-papers" data-open={open}>
       <p className="section-title">🧾 {t('title')}</p>
       {codeless && (
         <p className="rounded-lg bg-warn/10 p-2 text-warn" data-testid="receipt-papers-codeless">

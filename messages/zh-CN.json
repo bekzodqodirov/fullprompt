@@ -9095,7 +9095,7 @@
       "refund": "退税文件"
     },
     "whoSeller": "{name}（销售）",
-    "whoClerk": "信息员",
+    "whoClerk": "{name}（信息员）",
     "whoVed": "{name}（报关）",
     "whoVedInstead": "{name}（报关，{away} 不在岗）",
     "whoVedNobody": "未指定报关员",
@@ -9158,6 +9158,9 @@
     },
     "ready": "已就绪",
     "notReady": "未就绪",
-    "whoLogist": "物流"
+    "whoLogist": "物流",
+    "whoClerkNobody": "信息员（尚未指定）",
+    "noClerk": "尚未指定信息员：目前有 {n} 票货由您询问。",
+    "noClerkDoor": "给员工分配角色"
   }
 }

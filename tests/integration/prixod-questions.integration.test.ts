@@ -14,7 +14,8 @@ import { dirOf, type DocKind } from '@/modules/wms/docrules/rule';
 import type { SpecialKind } from '@/modules/wms/receipts/question-rules';
 import { isClientInvoice, setClientInvoice } from '@/modules/wms/receipts/client-invoice';
 import { setAway, setClientVed, shareClients, tieOnReceipt, vedTeam } from '@/modules/wms/receipts/client-ved';
-import { answerQuestions, isMine, maySendBack, questionRows, sendBack, visibleRows } from '@/modules/wms/receipts/questions';
+import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
+import { answerQuestions, isClerk, isMine, maySendBack, questionRows, sendBack, visibleRows } from '@/modules/wms/receipts/questions';
 import { setTaxRefund, taxRefundReceiptsAmong } from '@/modules/wms/receipts/tax-refund';
 
 /**
@@ -290,6 +291,17 @@ describe('who sees and who answers', () => {
     // A seller's prixod joins them the day he is late.
     expect(isMine((await row('own'))!, clerk().actor, true)).toBe(false);
     expect(isMine((await row('own', new Date(Date.now() + 2 * DAY)))!, clerk().actor, true)).toBe(true);
+  });
+
+  it('the role works beside another job — a keeper’s too — and while nobody holds it the work is the admins’', async () => {
+    const both = { actor: { ...actor('clerk', ['receipts.edit', 'receipts.ask']), warehouseScoped: true, warehouseIds: [] as string[] } };
+    await answerQuestions(receipt.boss!, { special: [] }, both);
+    expect(await mayReadReceipt(both.actor, { id: receipt.boss!, warehouseId: cn })).toBe(true);
+    expect((await row('boss'))!.clerks).toContain(`Pq clerk ${SFX}`);
+    expect(isClerk({ roles: ['warehouse_operator', 'info_clerk'] }, ['x'])).toBe(true);
+    expect(isClerk({ roles: ['super_admin'] }, ['x'])).toBe(false);
+    expect(isClerk({ roles: ['super_admin'] }, [])).toBe(true);
+    expect(isClerk({ roles: ['sales_manager'] }, [])).toBe(false);
   });
 
   it('a seller answers and sees his own clients alone; the warehouse answers nothing', async () => {

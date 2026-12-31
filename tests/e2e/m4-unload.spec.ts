@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { departCodeless } from './depart';
 
 /**
  * M4 e2e (logist, phone): full transfer round-trip — plan → approve → load →
@@ -37,7 +38,7 @@ test('unload lifecycle: scan in at destination, finish, close', async ({ page })
   await page.goto(batchUrl);
   await page.getByTestId('finish-loading').click();
   page.once('dialog', (d) => void d.accept()); // depart confirm
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   // The depart button is itself labelled 🚀; the unloading door is drawn only
   // once the truck is on the road.
   await expect(page.getByTestId('open-unloading')).toBeVisible({ timeout: 15_000 });

@@ -24,10 +24,12 @@ import { cargoNearActor, receiptsNearActor } from '../inventory/near';
  * file (#531) — and a grep is satisfied by a call that can never run.
  */
 export async function mayReadReceipt(
-  actor: ScopedActor & { warehouseIds: string[] },
+  actor: ScopedActor & { warehouseIds: string[]; permissions?: { has(code: string): boolean } },
   receipt: { id: string; warehouseId: string },
 ): Promise<boolean> {
   if (inScope(actor, receipt.warehouseId)) return true;
+  // The malumotchi asks about every warehouse's cargo, whatever other job the role was added to (0180).
+  if (actor.permissions?.has('receipts.ask')) return true;
   return cargoNearActor(
     actor,
     inArray(

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
+import { departCodeless } from './depart';
 
 /**
  * «Narxsiz yuk» in the browser (0104; since 2026-12-22 a LIST and a message,
@@ -122,7 +123,7 @@ test('the logist sends it YW → AND by truck and unloads it', async ({ page }) 
   await page.goto(batchUrl);
   await page.getByTestId('finish-loading').click();
   page.once('dialog', (d) => void d.accept());
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   await expect(page.getByTestId('open-unloading')).toBeVisible({ timeout: 15_000 });
 
   await page.getByTestId('open-unloading').click();

@@ -9095,7 +9095,7 @@
       "refund": "tax refund papers"
     },
     "whoSeller": "{name} (seller)",
-    "whoClerk": "info clerk",
+    "whoClerk": "{name} (info clerk)",
     "whoVed": "{name} (VED)",
     "whoVedInstead": "{name} (VED, {away} is away)",
     "whoVedNobody": "no VED tied",
@@ -9158,6 +9158,9 @@
     },
     "ready": "Ready",
     "notReady": "Not ready",
-    "whoLogist": "Logist"
+    "whoLogist": "Logist",
+    "whoClerkNobody": "info clerk (nobody yet)",
+    "noClerk": "No info clerk yet: {n} receipts are yours to ask for now.",
+    "noClerkDoor": "Give somebody the role"
   }
 }

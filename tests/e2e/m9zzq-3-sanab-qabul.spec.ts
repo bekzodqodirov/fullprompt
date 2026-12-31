@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import { departCodeless } from './depart';
 
 /**
  * «Sanab qabul» in the browser (0112, package B): the office counts a lot off
@@ -106,7 +107,7 @@ test('the logist sends the lot YW → AND and the truck leaves with all four', a
   await page.goto(batchUrl);
   await page.getByTestId('finish-loading').click();
   page.once('dialog', (d) => void d.accept());
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   // The depart button is itself labelled 🚀; the departure line is drawn
   // only once the truck has left.
   await expect(page.getByTestId('batch-facts')).toBeVisible({ timeout: 15_000 });

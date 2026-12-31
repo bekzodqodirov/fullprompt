@@ -9095,7 +9095,7 @@
       "refund": "документы tax refund"
     },
     "whoSeller": "{name} (продавец)",
-    "whoClerk": "малумотчи",
+    "whoClerk": "{name} (малумотчи)",
     "whoVed": "{name} (ВЭД)",
     "whoVedInstead": "{name} (ВЭД, {away} отсутствует)",
     "whoVedNobody": "ВЭД не закреплён",
@@ -9158,6 +9158,9 @@
     },
     "ready": "Готов к отправке",
     "notReady": "Не готов",
-    "whoLogist": "Логист"
+    "whoLogist": "Логист",
+    "whoClerkNobody": "малумотчи (ещё не назначен)",
+    "noClerk": "Малумотчи не назначен: {n} приходов пока спрашиваете вы.",
+    "noClerkDoor": "Назначить роль сотруднику"
   }
 }

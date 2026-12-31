@@ -9095,7 +9095,7 @@
       "refund": "tax refund hujjati"
     },
     "whoSeller": "{name} (sotuvchi)",
-    "whoClerk": "malumotchi",
+    "whoClerk": "{name} (malumotchi)",
     "whoVed": "{name} (VED)",
     "whoVedInstead": "{name} (VED, {away} ishda yo‘q)",
     "whoVedNobody": "VED biriktirilmagan",
@@ -9158,6 +9158,9 @@
     },
     "ready": "Tayyor",
     "notReady": "Tayyor emas",
-    "whoLogist": "Logist"
+    "whoLogist": "Logist",
+    "whoClerkNobody": "malumotchi (hali tayinlanmagan)",
+    "noClerk": "Malumotchi tayinlanmagan: {n} ta prixodni hozircha siz so‘raysiz.",
+    "noClerkDoor": "Hodimga rol berish"
   }
 }

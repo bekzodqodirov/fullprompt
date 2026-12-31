@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { departCodeless } from './depart';
 
 /**
  * M5 e2e (logist, phone): export batch to a customs WH → unload flips cargo
@@ -54,7 +55,7 @@ test('export → ready_for_pickup → issue with handover act', async ({ page })
   await page.goto(batchUrl);
   await page.getByTestId('finish-loading').click();
   page.once('dialog', (d) => void d.accept()); // depart confirm
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   // The depart button is itself labelled 🚀; the unloading door is drawn only
   // once the truck is on the road.
   await expect(page.getByTestId('open-unloading')).toBeVisible({ timeout: 15_000 });

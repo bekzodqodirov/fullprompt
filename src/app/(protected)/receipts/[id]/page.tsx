@@ -120,6 +120,7 @@ import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-do
 import { receiptPapersReady } from '@/modules/wms/docrules/receipt';
 import { PapersPanel } from './papers-panel';
 import { QuestionsPanel } from './questions-panel';
+import { TurnLines } from './turn-lines';
 import { turnFaces } from '../../savollar/words';
 
 export default async function ReceiptDetailPage({
@@ -931,13 +932,13 @@ export default async function ReceiptDetailPage({
       )}
 
       {/* 1b. What the client has to be asked, and whose turn it is (0180). */}
+      {question && <TurnLines turns={turnFaces(question, tsv)} />}
       {question && (
         <QuestionsPanel
           key={question.answers.goods ?? ''}
           receiptId={id}
           answers={question.answers}
           unasked={question.unasked}
-          turns={turnFaces(question, tsv)}
           returned={question.returned ? [question.returned.by, question.returned.reason].filter(Boolean).join(': ') : null}
           mayAnswer
           mayReturn={maySendBack(actor) && question.unasked.length === 0 && question.returned === null}

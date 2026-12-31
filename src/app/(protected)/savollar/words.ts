@@ -1,7 +1,7 @@
 import type { getTranslations } from 'next-intl/server';
 import type { QuestionRow } from '@/modules/wms/receipts/questions';
 import type { Owed, Owner } from '@/modules/wms/receipts/question-rules';
-import type { TurnFace } from '../receipts/[id]/questions-panel';
+import type { TurnFace } from '../receipts/[id]/turn-lines';
 
 type T = Awaited<ReturnType<typeof getTranslations<'savollar'>>>;
 
@@ -24,7 +24,7 @@ export function turnFaces(row: QuestionRow, t: T): TurnFace[] {
     refund: t('short.refund'),
   };
   const who: Record<Owner, string> = {
-    ask: row.askerId ? t('whoSeller', { name: row.askerName ?? '' }) : t('whoClerk'),
+    ask: row.askerId ? t('whoSeller', { name: row.askerName ?? '' }) : row.clerks.length > 0 ? t('whoClerk', { name: row.clerks.join(', ') }) : t('whoClerkNobody'),
     ved: row.vedName
       ? row.insteadOf ? t('whoVedInstead', { name: row.vedName, away: row.insteadOf }) : t('whoVed', { name: row.vedName })
       : t('whoVedNobody'),
