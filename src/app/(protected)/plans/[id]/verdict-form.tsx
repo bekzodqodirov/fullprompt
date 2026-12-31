@@ -53,7 +53,7 @@ export function VerdictForm({ versionId }: { versionId: string }) {
         <button
           type="button"
           data-testid="verdict-changes"
-          className="btn-danger flex-1 disabled:opacity-50"
+          className="btn-secondary flex-1 disabled:opacity-50"
           disabled={pending}
           onClick={() => submit('changes_requested')}
         >

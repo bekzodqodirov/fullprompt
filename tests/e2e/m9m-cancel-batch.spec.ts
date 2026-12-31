@@ -39,7 +39,13 @@ test('the quick batch asks first, and «Bekor» posts nothing', async ({ page })
   const trucksOnBoard = page.getByTestId('batch-board').locator('a[href^="/batches/"]');
   const before = await trucksOnBoard.count();
   const confirm = page.getByTestId('quick-batch-confirm');
+  // Nothing is chosen in advance (#2186), so there is nothing to ask about yet.
+  await expect(page.locator('select[name="originId"]')).toHaveValue('');
+  await expect(page.locator('select[name="destId"]')).toHaveValue('');
+  await expect(page.getByTestId('create-quick-batch')).toBeDisabled();
   await expect(async () => {
+    await page.locator('select[name="originId"]').selectOption({ label: 'AND' });
+    await page.locator('select[name="destId"]').selectOption({ label: 'GZ' });
     if (!(await confirm.isVisible())) await page.getByTestId('create-quick-batch').click();
     await expect(confirm).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });

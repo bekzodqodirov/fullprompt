@@ -121,6 +121,7 @@ test('the plan editor: the filter narrows what is DRAWN, a ticked row it hides i
   await login(page, LOGIST);
   await page.goto('/plans/new');
   await page.getByTestId('plan-origin').selectOption({ label: 'YW' });
+  await page.getByTestId('plan-dest').selectOption({ label: 'GZ' });
   const row = page.locator('#plan-stock-table tbody tr', { hasText: code() });
   await expect(row).toHaveCount(1);
   await expect(row.getByTestId('lot-check-chip')).toHaveAttribute('data-state', 'checked');

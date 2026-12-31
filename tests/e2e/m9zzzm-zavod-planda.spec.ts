@@ -32,6 +32,7 @@ async function openEditorAtYiwu(page: Page) {
   const origin = page.getByTestId('plan-origin');
   const yw = await origin.locator('option', { hasText: /^YW$/ }).getAttribute('value');
   await origin.selectOption(yw!);
+  await page.getByTestId('plan-dest').selectOption({ label: 'GZ' });
   const trip = page.getByTestId('plan-factory-trip').filter({ hasText: run.trip });
   await expect(trip).toBeVisible();
   return trip;

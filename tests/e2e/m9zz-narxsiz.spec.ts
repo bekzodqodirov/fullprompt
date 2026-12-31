@@ -117,7 +117,7 @@ test('the logist sends it YW → AND by truck and unloads it', async ({ page }) 
   await page.getByTestId('open-loading').click();
   await expect(page.getByTestId('load-counter')).toHaveText(/0\/1/, { timeout: 10_000 });
   await page.getByRole('button', { name: /🏷/ }).click();
-  await page.locator('button:has(span.font-mono)').filter({ hasText: /YW26-/ }).first().click();
+  await page.locator('button:has(span.font-mono)').filter({ hasText: /YW\d{2}-/ }).first().click();
   await expect(page.getByTestId('load-counter')).toHaveText(/1\/1/);
   await expect(page.getByTestId('sync-banner')).not.toContainText('🔄', { timeout: 15_000 });
   await page.goto(batchUrl);
@@ -129,7 +129,7 @@ test('the logist sends it YW → AND by truck and unloads it', async ({ page }) 
   await page.getByTestId('open-unloading').click();
   await expect(page.getByTestId('unload-counter')).toHaveText(/0\/1/, { timeout: 10_000 });
   await page.getByRole('button', { name: /🏷/ }).click();
-  await page.locator('button:has(span.font-mono)').filter({ hasText: /YW26-/ }).first().click();
+  await page.locator('button:has(span.font-mono)').filter({ hasText: /YW\d{2}-/ }).first().click();
   await expect(page.getByTestId('unload-counter')).toHaveText(/1\/1/);
   await expect(page.getByTestId('sync-banner')).not.toContainText('🔄', { timeout: 15_000 });
   // The counter is the phone's own optimistic mark and the banner can read

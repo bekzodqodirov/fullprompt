@@ -49,13 +49,12 @@ export function arrivalText(
     totalLine(summary.boxCount, { weightKg: summary.weightKg, volumeM3: summary.volumeM3 }, locale),
     [
       /*
-       * «Olib ketishga tayyor» — the step this notice is only ever claimed
-       * for (the unload claims it for `ready_for_pickup` boxes alone), and
-       * the word the Mini App shows for the same cartons. The push used to
-       * say «after clearance» while the cabinet said «ready ✅» about the
-       * same boxes (judge STATE-1): one rule on both surfaces now.
+       * The step the Mini App shows for the same cartons (judge STATE-1: one
+       * rule on both surfaces). «Olib ketishga tayyor» only once customs are
+       * behind them: beside «after the paperwork» it sent people to the
+       * warehouse for cargo nobody could hand over (2027-01-01).
        */
-      stepLine(milestoneOf('ready'), locale),
+      stepLine(milestoneOf(opts.cleared ? 'ready' : 'in_uz'), locale),
       h(opts.cleared ? t.pushReadyCleared : t.readyNote),
     ],
     opts.amountUsd ? readyAmountText(opts.amountUsd, clientCode, locale) : '',

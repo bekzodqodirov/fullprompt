@@ -158,12 +158,12 @@ export function PlanEditor({
   const ttr = useTranslations('taxRefund');
   const chipLabels = { checked: tlc('chipChecked'), stale: tlc('chipStale'), none: tlc('chipNone') };
   const router = useRouter();
-  const [originId, setOriginId] = useState(resubmit?.originWarehouseId ?? warehouses[0]?.id ?? '');
-  const [destId, setDestId] = useState(
-    resubmit?.destWarehouseId ??
-      destinations.find((wh) => wh.id !== (resubmit?.originWarehouseId ?? warehouses[0]?.id))?.id ??
-      '',
+  // Nothing is chosen in advance but a person's only warehouse: the first two of the list used to stand here, a route
+  // nobody drives, and the plan went to the agent under it.
+  const [originId, setOriginId] = useState(
+    resubmit?.originWarehouseId ?? (warehouses.length === 1 ? warehouses[0]!.id : ''),
   );
+  const [destId, setDestId] = useState(resubmit?.destWarehouseId ?? '');
   const [presetId, setPresetId] = useState(resubmit?.truckPresetId ?? presets[0]?.id ?? '');
   const [lots, setLots] = useState<StockLot[]>([]);
   const [stockCrates, setStockCrates] = useState<StockCrate[]>([]);
@@ -261,6 +261,7 @@ export function PlanEditor({
       untickFor.current = null;
       setRoadDropped(0);
     }
+    if (!originId) return;
     const controller = new AbortController();
     /**
      * One read of this origin's list. `quiet` is the re-read when the tab
@@ -580,11 +581,18 @@ export function PlanEditor({
         <select
           data-testid="plan-origin"
           aria-label={t('origin')}
-          className="input !w-24 shrink-0 font-mono font-bold"
+          className="input !w-32 shrink-0 font-mono font-bold"
           value={originId}
-          onChange={(e) => setOriginId(e.target.value)}
+          onChange={(e) => {
+            setOriginId(e.target.value);
+            // The new origin leaves the destination list; a value it no longer offers would still be posted.
+            if (e.target.value === destId) setDestId('');
+          }}
           disabled={!!resubmit}
         >
+          <option value="" disabled>
+            {t('origin')}
+          </option>
           {warehouses.map((wh) => (
             <option key={wh.id} value={wh.id}>
               {wh.code}
@@ -595,11 +603,14 @@ export function PlanEditor({
         <select
           data-testid="plan-dest"
           aria-label={t('dest')}
-          className="input !w-24 shrink-0 font-mono font-bold"
+          className="input !w-32 shrink-0 font-mono font-bold"
           value={destId}
           onChange={(e) => setDestId(e.target.value)}
           disabled={!!resubmit}
         >
+          <option value="" disabled>
+            {t('dest')}
+          </option>
           {destinations
             .filter((wh) => wh.id !== originId)
             .map((wh) => (
@@ -983,6 +994,10 @@ export function PlanEditor({
         {stockFailed ? (
           <p role="alert" className="p-4 text-sm font-semibold text-bad" data-testid="plan-stock-failed">
             {t('stockFailed')}
+          </p>
+        ) : !originId ? (
+          <p className="p-4 text-sm text-ink-500" data-testid="plan-pick-origin">
+            {t('pickOrigin')}
           </p>
         ) : !loaded ? (
           <p className="p-4 text-sm text-ink-500" data-testid="plan-stock-loading">

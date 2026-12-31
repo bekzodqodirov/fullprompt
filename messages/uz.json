@@ -1349,6 +1349,7 @@
     "newTitle": "Yangi reja",
     "resubmitTitle": "Rejani tahrirlash",
     "origin": "Qayerdan",
+    "pickOrigin": "Avval yuk qayerdan ketishini tanlang.",
     "dest": "Qayerga",
     "truck": "Fura",
     "code": "Kod",
