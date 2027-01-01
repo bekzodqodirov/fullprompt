@@ -41,8 +41,8 @@ export default async function ClientVedsPage({ searchParams }: { searchParams: P
     <div className="mx-auto max-w-lg space-y-4 md:max-w-3xl">
       <BackLink href="/savollar" label={t('title')} />
       <PageHeader icon="users" title={t('ved.title')} />
-      <VedTeam key={members.map((m) => `${m.id}:${m.clients > 0}`).join()} members={members} untied={untied} />
-      <DeputyForm key={deputy?.userId ?? 'none'} members={members} deputy={deputy} today={tashkentDay()} />
+      <VedTeam key={`team:${members.map((m) => `${m.id}:${m.clients > 0}`).join()}`} members={members} untied={untied} />
+      <DeputyForm key={`deputy:${deputy?.userId ?? ''}`} members={members} deputy={deputy} today={tashkentDay()} />
       <form method="get" className="flex gap-2">
         {params.ved && <input type="hidden" name="ved" value={params.ved} />}
         <input name="q" defaultValue={q} className="input min-w-0 flex-1" placeholder={t('ved.search')} aria-label={t('ved.search')} />
