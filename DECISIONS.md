@@ -12664,3 +12664,11 @@ each step began and ended. An arrival and an answer are synced at once, so work 
 person wrote 95 of 111 tarkibs under three roles, and a table crediting the holder would have hidden that.
 2212. **Waiting for the client is not lateness** (`receipt_ask_waits`): a press good for that day and the next. The logist's stages have no agreed day, so
 they are never late. What leaves China still owed is «chala jo'nadi», nobody's «done».
+2213. **Two switches, both shipped off** (`receipts/gate.ts`: `prixod_gate`, `tarkib_ved_only`): the owner's two weeks of warnings and the VEDs' week of writing
+end on different days. Turning one on moves no data.
+2214. **The gate stands at the plan AND at «Jo'natish»**: a quick truck has no plan, and a plan approved before the switch has unready cargo in it. Only a
+truck leaving China for abroad is judged (`trackNeedFor` = papers). A factory load has no prixod yet and is judged at the truck.
+2215. **With the gate on, the logist's pass goes everywhere** (`mayPassTruck`): one door for the tax refund, the prohibited goods and the readiness, or the
+narrowest of the three would be walked round through the widest.
+2216. **The stand-in holds an ordinary role for set days** (0185, `receipts/deputy.ts`, `lendRoleTx`): every door, list and message already asks the role. A
+join added to the login path would have put a missing migration between everybody and the system. Whoever already was a logist keeps it.

@@ -4,12 +4,13 @@ import { isUuidShaped } from '../../platform/audit/fields';
 import { writeAudit } from '../../platform/audit/service';
 import { db } from '../../platform/db/client';
 import { logger } from '../../platform/logger';
-import { usersWithPermission, usersWithRoles } from '../../platform/notifications/service';
+import { usersWithRoles } from '../../platform/notifications/service';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { tashkentDay } from '../../platform/time/tashkent';
 import { clientInvoiceReady } from './client-invoice-ready';
 import type { Owner, Step } from './question-rules';
 import { assertMayAnswer, QuestionError, questionRows, type QuestionCtx, type QuestionRow } from './questions';
+import { logists } from './deputy';
 import { questionsReady } from './questions-ready';
 import { taxRefundReady } from './taxrefund-ready';
 import { dayText } from './work-text';
@@ -26,12 +27,6 @@ const uuidList = (ids: readonly string[]) => sql.join(ids.map((id) => sql`${id}:
 /** Asked today or yesterday: the client has his day to answer. */
 const WAIT_DAYS = 1;
 
-/** The logists: whoever plans the trucks and is not a VED too — unless every one of them is. */
-export async function logists(): Promise<string[]> {
-  const [all, veds] = await Promise.all([usersWithRoles(['logist']), usersWithPermission('ved.docs')]);
-  const only = all.filter((id) => !veds.includes(id));
-  return only.length > 0 ? only : all;
-}
 /** One person = the job has his name; several = it is «Logist»'s. */
 const sole = (people: readonly string[]) => (people.length === 1 ? people[0]! : null);
 
@@ -132,8 +127,8 @@ export async function markAsked(receiptId: string, ctx: QuestionCtx): Promise<vo
   await assertMayAnswer(receiptId, ctx);
   await db.transaction(async (tx) => {
     await tx.execute(sql`
-      INSERT INTO receipt_ask_waits (receipt_id, asked_by, asked_at) VALUES (${receiptId}::uuid, ${ctx.actor.id}::uuid, now())
-      ON CONFLICT (receipt_id) DO UPDATE SET asked_by = EXCLUDED.asked_by, asked_at = EXCLUDED.asked_at
+      INSERT INTO receipt_ask_waits (receipt_id, asked_by, client_asked_at) VALUES (${receiptId}::uuid, ${ctx.actor.id}::uuid, now())
+      ON CONFLICT (receipt_id) DO UPDATE SET asked_by = EXCLUDED.asked_by, client_asked_at = EXCLUDED.client_asked_at
     `);
     await writeAudit(tx, { actorId: ctx.actor.id, ip: ctx.ip ?? null, userAgent: ctx.userAgent ?? null }, {
       entityType: 'receipt',

@@ -83,6 +83,9 @@ const ALLOWED = new Set([
   'src/modules/wms/receipts/questions.ts',
   // The papers a prixod needs (0181): the codes and names of its lines, to say which rule asks for what.
   'src/modules/wms/docrules/receipt.ts',
+  // The day's ledger (0184): WHO saved a tarkib, never what is in it. The door's predicate and its switch (part 6).
+  'src/modules/wms/receipts/work-ledger.ts',
+  'src/modules/wms/receipts/gate.ts',
   'src/app/(protected)/batches/[id]/tnved/tnved-editor.tsx',
   // The editor's own pure half (its row, the row's key, the re-seed and the
   // walk's decisions — 2026-11-10): the same audience as the editor, and it

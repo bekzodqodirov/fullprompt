@@ -31,7 +31,6 @@ import {
   compositionsFor,
   isPaperDocument,
   lotTrucksFor,
-  mayWriteComposition,
   oneGoodPrefillFor,
 } from '@/modules/wms/receipts/lot-composition';
 import { isStale, tarkibLabel } from '@/modules/wms/receipts/composition-math';
@@ -119,7 +118,7 @@ import { askedLately } from '@/modules/wms/receipts/work-ledger';
 import { clientSideOn, clientSides } from '@/modules/wms/receipts/client-side';
 import { CLIENT_INVOICE_OFFER_TYPE } from '@/modules/wms/receipts/client-side-rules';
 import { mayAnswerPapers, maySendBack, questionRows } from '@/modules/wms/receipts/questions';
-import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { mayPassTruck, mayWriteTarkib } from '@/modules/wms/receipts/gate';
 import { receiptPapersReady } from '@/modules/wms/docrules/receipt';
 import { PapersPanel } from './papers-panel';
 import { QuestionsPanel } from './questions-panel';
@@ -246,7 +245,7 @@ export default async function ReceiptDetailPage({
   const compositions = await compositionsFor(lotIds);
   const goodPhotos = await goodPhotosFor(lotIds);
   const lotTrucks = await lotTrucksFor(db, lotIds);
-  const mayCompose = mayWriteComposition(actor.permissions);
+  const mayCompose = await mayWriteTarkib(actor.permissions);
   // What every list calls a composed lot (docs/TARKIB-TUZATISH.md §3).
   const zhOf = new Map(lots.map((l) => [l.id, l.productNameZh]));
   const shownRu = new Map(
@@ -978,7 +977,7 @@ export default async function ReceiptDetailPage({
           items={question.papers}
           codeless={question.noTarkib > 0 || question.noCode > 0}
           mayAnswer={mayAnswerPapers(actor)}
-          mayPass={mayOverrideTrackGate(actor)}
+          mayPass={await mayPassTruck(actor)}
           ownFileIds={ownFileIds}
         />
       )}

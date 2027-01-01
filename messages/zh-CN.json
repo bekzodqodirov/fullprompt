@@ -760,6 +760,8 @@
       "tarkib_ai_daily_limit": "“🤖 从文件填写”每天可让 AI 读取文件多少次 — 全公司合计；PDF、照片和 Excel 每次读取都算一次（0 — 关闭）",
       "cabinet_map_3d": "客户端小程序是否显示实时 3D 地图和 3D 纸箱（关闭后客户看到原来的普通地图）",
       "client_prixod_side": "是否向客户显示由谁清关、发票是否已收到（「货物已入库」消息和客户页面）。客户的回答不会改动入库单，由销售或信息员确认",
+      "prixod_gate": "未准备好的货物不离开中国：计划和发车会停止，只有超级管理员和管理员可注明原因放行。开启后物流员也不能就退税和禁运品放行",
+      "tarkib_ved_only": "成分只能由报关员和管理员填写（物流员只读）",
       "client_confirm_on_receipt": "发给客户的「货物已入库」消息下是否显示 ✅ / ❌ 按钮（关闭后消息照旧发送；卡片上的「询问客户」仍可使用）",
       "client_reask_on_reweigh": "货物重新称重（重量、体积或箱数变化）导致客户手中的确认问题过期时，是否自动重新发送问题（最后一次修改后 10 分钟；关闭后，卡片上的「询问客户」仍可使用）",
       "client_ready_amount": "货物可提时是否同时告知客户应付金额——写在「货物已到达」消息中；如价格稍后录入，则单独发送一条消息（每车一次，不催款；货物未定价时不提金额）",
@@ -1015,6 +1017,8 @@
       "taxRefundAgent": "退税代理",
       "taxRefundReason": "退税未办成",
       "taxRefundOverride": "未退税已发车",
+      "unreadyOverride": "未准备好仍放行",
+      "logistDeputy": "物流员代理",
       "contactStop": "要求不要联系",
       "invoiceDraft": "已编辑的发票",
       "askGoods": "货物内容",
@@ -1391,6 +1395,7 @@
     },
     "errors": {
       "insufficient_stock": "可用箱数不足",
+      "prixod_not_ready": "计划中有未准备好的入库单，计划未提交。请移除或补全",
       "same_warehouse": "仓库相同",
       "validation": "请检查数据",
       "crate_not_available": "木箱不在此仓库或已被占用",
@@ -1419,6 +1424,7 @@
     "roadMissed": "未到 {n}",
     "truckNow": "车辆现在开往 {dest} — 计划是按 {planned} 审批的",
     "notReadyCount": "{n} 个收货单未就绪",
+    "unreadyReason": "仍要发运的原因（管理员）",
     "notReadyPicked": "已选 {n} 个收货单未就绪。可以提交，但请尽快补齐缺少的资料。"
   },
   "costing": {
@@ -8138,6 +8144,9 @@
     "heldAgent": "🧾 未发车：这些货物的代理还没有加入工厂群",
     "heldPapers": "🧾 未发车：这些货物的退税单据还没有准备好",
     "heldOpen": "打开退税列表",
+    "heldReady": "❌ 车辆未发出：这些入库单尚未准备好",
+    "heldReadyOpen": "打开入库单问题",
+    "heldReadyAsk": "请补全，或告知管理员：只有管理员可注明原因放行。",
     "heldAsk": "请联系物流员标记阶段或由其放行。",
     "passReason": "仍要发车的原因",
     "pass": "仍要发车"
@@ -8442,6 +8451,7 @@
       "departInvoiceNo": "未交客户发票：{name}，{prixods} 个入库单，{n} 箱",
       "departRefundYes": "已交退税文件：{n} 个入库单（{codes}）",
       "departRefundNo": "未交退税文件：{n} 个入库单（{codes}）",
+      "departUnreadyPassed": "带未准备好的货物发车",
       "departRefundPassed": "退税未办好即发车",
       "unloaded": "卸车完成{missing, plural, =0 {} other {，缺 # 箱}}",
       "closed": "车次已关闭",
@@ -9074,6 +9084,18 @@
     }
   },
   "savollar": {
+    "deputy": {
+      "title": "物流员代理",
+      "hint": "物流员不在时，由所选报关员代理：计划、车辆、退税。到期后权限自动收回。",
+      "who": "人员",
+      "from": "开始日期",
+      "to": "结束日期",
+      "save": "指定",
+      "now": "当前：{name}，{from} 至 {to}",
+      "later": "待开始：{name}，{from} 至 {to}",
+      "stop": "停止",
+      "done": "已保存"
+    },
     "markAsked": "已询问，客户未答复",
     "askedAt": "已询问客户：{at}",
     "homeMine": "入库单：您的任务",
@@ -9174,6 +9196,7 @@
       "validation": "数据有误",
       "forbidden": "无权限",
       "busy": "正忙，请再点一次",
+      "dates": "日期不正确：不超过 60 天，且不早于今天结束",
       "not_a_ved": "该员工没有报关角色",
       "nobody": "请至少勾选一名报关员"
     },

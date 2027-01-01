@@ -760,6 +760,8 @@
       "tarkib_ai_daily_limit": "How many times a day «🤖 Fill from file» may have the AI read a document — for the whole company; a PDF, a photo and a spreadsheet each count as one reading (0 — off)",
       "cabinet_map_3d": "Whether the client cabinet shows the live 3D map and 3D boxes (off: clients see the plain map as before)",
       "client_prixod_side": "Show the client who clears customs and whether the invoice is here: in the «cargo received» message and the cabinet. The answer never changes the prixod; the seller or the info clerk confirms it",
+      "prixod_gate": "Unready cargo does not leave China: the plan and «Depart» stop, and only a super admin or an admin lets it through with a reason. When on, the logist no longer passes tax refund or prohibited goods either",
+      "tarkib_ved_only": "Only the customs manager and the admin write the composition (the logist reads it)",
       "client_confirm_on_receipt": "Whether the customer's «your cargo was received» message carries the ✅ / ❌ buttons (off: the message goes out as before; «Ask the client» on the card still works)",
       "client_reask_on_reweigh": "When cargo is re-weighed (its weight, volume or box count changes) and the question the client holds is out of date — send the client a new question by itself (10 minutes after the last correction; off: «Ask the client» on the card still works)",
       "client_ready_amount": "When cargo is ready, also tell the client what they owe — in the «Your cargo has arrived» message, or in one message of its own when the price was entered later (once per truck, no reminders; nothing is said while the cargo has no price)",
@@ -1015,6 +1017,8 @@
       "taxRefundAgent": "Tax refund agent",
       "taxRefundReason": "Tax refund will not happen",
       "taxRefundOverride": "Sent without tax refund",
+      "unreadyOverride": "Let through unready",
+      "logistDeputy": "Logist's stand-in",
       "contactStop": "Asked not to be written to",
       "invoiceDraft": "Edited invoice",
       "askGoods": "What is inside",
@@ -1391,6 +1395,7 @@
     },
     "errors": {
       "insufficient_stock": "Not enough free boxes",
+      "prixod_not_ready": "Some receipts are not ready, the plan was not sent. Take them out or complete them",
       "same_warehouse": "The warehouses are the same",
       "validation": "Check the data",
       "crate_not_available": "The crate is in another warehouse or already taken",
@@ -1419,6 +1424,7 @@
     "roadMissed": "{n} did not come",
     "truckNow": "The truck now goes to {dest} — the plan was approved for {planned}",
     "notReadyCount": "{n} receipts not ready",
+    "unreadyReason": "Why send it anyway (admin)",
     "notReadyPicked": "{n} chosen receipts are not ready. You can send the plan, but what is missing has to be closed."
   },
   "costing": {
@@ -8138,6 +8144,9 @@
     "heldAgent": "🧾 Not departed: the agent is not in the factory group yet for this cargo",
     "heldPapers": "🧾 Not departed: the tax refund papers for this cargo are not ready yet",
     "heldOpen": "Open the tax refund list",
+    "heldReady": "❌ The truck was not sent: these receipts are not ready yet",
+    "heldReadyOpen": "Open the receipt questions",
+    "heldReadyAsk": "Complete what is missing or tell an admin: only they can let it through, with a reason.",
     "heldAsk": "Ask the logist to mark the stage or to send the truck.",
     "passReason": "Reason for sending it anyway",
     "pass": "Send anyway"
@@ -8442,6 +8451,7 @@
       "departInvoiceNo": "Client invoice not handed over: {name}, {prixods} receipts, {n} boxes",
       "departRefundYes": "Tax refund papers handed over: {n} receipts ({codes})",
       "departRefundNo": "Tax refund papers not handed over: {n} receipts ({codes})",
+      "departUnreadyPassed": "Sent with unready cargo",
       "departRefundPassed": "Sent before the tax refund was ready",
       "unloaded": "Unloading finished{missing, plural, =0 {} other {, # boxes missing}}",
       "closed": "Truck closed",
@@ -9074,6 +9084,18 @@
     }
   },
   "savollar": {
+    "deputy": {
+      "title": "Logist's stand-in",
+      "hint": "On days the logist is away the chosen customs manager does the work: plans, trucks, tax refund. The right goes back by itself after the last day.",
+      "who": "Who",
+      "from": "From",
+      "to": "Until",
+      "save": "Set",
+      "now": "Now: {name}, {from} to {to}",
+      "later": "Ahead: {name}, {from} to {to}",
+      "stop": "Stop",
+      "done": "Saved"
+    },
     "markAsked": "Asked, the client has not answered",
     "askedAt": "The client was asked: {at}",
     "homeMine": "Receipts: your work",
@@ -9174,6 +9196,7 @@
       "validation": "Invalid data",
       "forbidden": "Not allowed",
       "busy": "Busy, press again",
+      "dates": "Wrong dates: at most 60 days, and not ending before today",
       "not_a_ved": "This person has no VED role",
       "nobody": "Tick at least one VED"
     },

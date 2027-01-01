@@ -12,7 +12,7 @@ import { addReceiptDocFile, DOC_HOLDERS, setReceiptDoc, type ReceiptDocItem } fr
 import { isDocKind, type DocKind } from '@/modules/wms/docrules/rule';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { paperDoor, QuestionError } from '@/modules/wms/receipts/questions';
-import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { mayPassTruck } from '@/modules/wms/receipts/gate';
 
 /** The papers on the prixod card (0181). Every refusal is a CODE of `docRules.errors`. */
 export type PaperActionResult = { ok: true } | { ok: false; error: string };
@@ -43,7 +43,7 @@ async function press(
     if (!receipt || !(await mayReadReceipt(actor, receipt))) return { ok: false, error: 'gone' };
     const item = await paperDoor(id.data, kind, { actor });
     const ctx = { actorId: actor.id, ...(await requestMeta()), warehouseId: receipt.warehouseId };
-    const said = await write(id.data, kind, item, ctx, mayOverrideTrackGate(actor));
+    const said = await write(id.data, kind, item, ctx, await mayPassTruck(actor));
     revalidatePath(`/receipts/${id.data}`);
     return said === 'ok' ? { ok: true } : { ok: false, error: said };
   } catch (err) {

@@ -31,7 +31,7 @@ CREATE INDEX "prixod_work_closed_idx" ON "prixod_work" ("closed_at") WHERE "clos
 CREATE TABLE "receipt_ask_waits" (
   "receipt_id" uuid PRIMARY KEY REFERENCES "receipts"("id") ON DELETE CASCADE,
   "asked_by" uuid REFERENCES "users"("id") ON DELETE SET NULL,
-  "asked_at" timestamptz NOT NULL DEFAULT now()
+  "client_asked_at" timestamptz NOT NULL DEFAULT now()
 );
 --> statement-breakpoint
 -- The evening table goes out once a day.

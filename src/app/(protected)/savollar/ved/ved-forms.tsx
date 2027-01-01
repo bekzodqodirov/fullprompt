@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { setAwayAction, setClientVedAction, shareClientsAction, type VedActionResult } from './actions';
+import { endDeputyAction, setAwayAction, setClientVedAction, setDeputyAction, shareClientsAction, type VedActionResult } from './actions';
 
 export interface MemberFace {
   id: string;
@@ -23,6 +23,7 @@ function useVedPress() {
     not_found: t('errors.not_found'),
     not_a_ved: t('errors.not_a_ved'),
     nobody: t('errors.nobody'),
+    dates: t('errors.dates'),
     validation: t('errors.validation'),
     forbidden: t('errors.forbidden'),
   };
@@ -136,5 +137,52 @@ export function ClientVedSelect({ clientId, vedId, options }: { clientId: string
       </select>
       {said && !said.ok && <span className="text-xs font-semibold text-bad">{said.text}</span>}
     </span>
+  );
+}
+
+/** The logist's stand-in: one VED, two days, and it ends by itself. */
+export function DeputyForm({ members, deputy, today }: { members: MemberFace[]; deputy: { name: string; from: string; to: string; on: boolean } | null; today: string }) {
+  const { t, pending, said, press } = useVedPress();
+  const [who, setWho] = useState('');
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(today);
+  const day = (iso: string) => iso.split('-').reverse().join('.');
+  return (
+    <section className="card space-y-3 !p-3 text-sm" data-testid="logist-deputy">
+      <h2 className="font-bold">{t('deputy.title')}</h2>
+      <p>{t('deputy.hint')}</p>
+      {deputy ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <b data-testid="deputy-now">{t(deputy.on ? 'deputy.now' : 'deputy.later', { name: deputy.name, from: day(deputy.from), to: day(deputy.to) })}</b>
+          <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="deputy-stop" onClick={() => press(() => endDeputyAction(), () => t('deputy.done'))}>
+            {t('deputy.stop')}
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-3">
+          <label className="label">
+            {t('deputy.who')}
+            <select className="input mt-1" value={who} data-testid="deputy-who" onChange={(e) => setWho(e.target.value)}>
+              <option value="">—</option>
+              {members.map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="label">
+            {t('deputy.from')}
+            <input type="date" className="input mt-1" value={from} min={today} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label className="label">
+            {t('deputy.to')}
+            <input type="date" className="input mt-1" value={to} min={from || today} data-testid="deputy-to" onChange={(e) => setTo(e.target.value)} />
+          </label>
+          <button type="button" className="btn-primary md:col-span-3" disabled={pending || !who || !from || !to} data-testid="deputy-save" onClick={() => press(() => setDeputyAction(who, from, to), () => t('deputy.done'))}>
+            {t('deputy.save')}
+          </button>
+        </div>
+      )}
+      {said && <p role={said.ok ? 'status' : 'alert'} className={`font-semibold ${said.ok ? 'text-good' : 'text-bad'}`}>{said.text}</p>}
+    </section>
   );
 }

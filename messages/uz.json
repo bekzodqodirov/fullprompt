@@ -760,6 +760,8 @@
       "tarkib_ai_daily_limit": "«🤖 Fayldan to‘ldirish» kuniga necha marta AI ga hujjat o‘qitishi mumkin — butun kompaniya bo‘yicha; PDF, rasm va Excel — har bir o‘qish bitta sanaladi (0 — o‘chirilgan)",
       "cabinet_map_3d": "Mijoz kabinetidagi jonli 3D xarita va 3D karobkalar chiqsinmi (o‘chirilsa, mijozlar avvalgi oddiy xaritani ko‘radi)",
       "client_prixod_side": "Mijozga rastamojka kimdaligi va invoysi bor-yo‘qligi ko‘rinsinmi: «yukingiz qabul qilindi» xabarida va kabinetda. Javobi prixodni o‘zgartirmaydi, sotuvchi yoki malumotchi tasdiqlaydi",
+      "prixod_gate": "Tayyor bo‘lmagan yuk Xitoydan chiqmasin: plan va «Jo‘natish» to‘xtaydi, faqat super admin va admin sababini yozib o‘tkazadi. Yoqilsa, tax refund va taqiqlangan tovar bo‘yicha ham logist o‘tkaza olmaydi",
+      "tarkib_ved_only": "Tarkibni faqat VED va admin yozsin (logist faqat ko‘radi)",
       "client_confirm_on_receipt": "Mijozga boradigan «yukingiz qabul qilindi» xabarida ✅ / ❌ tugmalari chiqsinmi (o‘chirilsa, xabar avvalgidek boradi; kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_reask_on_reweigh": "Yuk qayta tortilganda (og‘irlik, hajm yoki quti soni o‘zgarganda) mijozga yuborilgan savol eskirgan bo‘lsa — mijozga yangi savol o‘zi borsinmi (oxirgi tuzatishdan 10 daqiqa keyin; o‘chirilsa, kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_ready_amount": "Yuk tayyor bo‘lganda mijozga to‘lov summasi ham aytilsinmi — «Yukingiz yetib keldi» xabarida, narx keyinroq yozilsa alohida bitta xabar bilan (har mashina uchun bir marta, eslatma yo‘q; narxi yozilmagan yuk haqida summa aytilmaydi)",
@@ -1015,6 +1017,8 @@
       "taxRefundAgent": "Tax refund agenti",
       "taxRefundReason": "Tax refund bo‘lmadi",
       "taxRefundOverride": "Tax refundsiz jo‘natildi",
+      "unreadyOverride": "Tayyor bo‘lmasdan o‘tkazildi",
+      "logistDeputy": "Logist o‘rinbosari",
       "contactStop": "Yozmang degan",
       "invoiceDraft": "Tahrirlangan invoys",
       "askGoods": "Ichida nima bor",
@@ -1391,6 +1395,7 @@
     },
     "errors": {
       "insufficient_stock": "Bo‘sh karobkalar yetarli emas",
+      "prixod_not_ready": "Tayyor bo‘lmagan prixodlar bor, plan yuborilmadi. Ularni olib tashlang yoki kamini to‘ldiring",
       "same_warehouse": "Skladlar bir xil",
       "validation": "Ma’lumotlarni tekshiring",
       "crate_not_available": "Yashik bu skladda emas yoki band",
@@ -1419,6 +1424,7 @@
     "roadMissed": "{n} kelmadi",
     "truckNow": "Mashina hozir: {dest} — reja {planned} uchun tasdiqlangan",
     "notReadyCount": "{n} ta prixod tayyor emas",
+    "unreadyReason": "Baribir jo‘natish sababi (admin)",
     "notReadyPicked": "Tanlangan {n} ta prixod «Tayyor» emas. Yuborsa bo‘ladi, lekin yetishmaganini ayting."
   },
   "costing": {
@@ -8138,6 +8144,9 @@
     "heldAgent": "🧾 Mashina jo‘natilmadi: bu yuklarda agent zavod guruhiga hali qo‘shilmagan",
     "heldPapers": "🧾 Mashina jo‘natilmadi: bu yuklarning tax refund hujjati hali tayyor emas",
     "heldOpen": "Tax refund ro‘yxatini ochish",
+    "heldReady": "❌ Mashina jo‘natilmadi: bu prixodlar hali «Tayyor» emas",
+    "heldReadyOpen": "Prixod savollarini ochish",
+    "heldReadyAsk": "Kamini to‘ldiring yoki adminga ayting: faqat u sababini yozib o‘tkazadi.",
     "heldAsk": "Logistga ayting: bosqichni belgilasin yoki o‘zi ruxsat bersin.",
     "passReason": "Baribir jo‘natish sababi",
     "pass": "Baribir jo‘natish"
@@ -8442,6 +8451,7 @@
       "departInvoiceNo": "Mijoz invoysi berilmadi: {name}, {prixods} ta prixod, {n} ta karobka",
       "departRefundYes": "Tax refund hujjatlari berildi: {n} ta prixod ({codes})",
       "departRefundNo": "Tax refund hujjatlari berilmadi: {n} ta prixod ({codes})",
+      "departUnreadyPassed": "Tayyor bo‘lmagan yuk bilan jo‘natildi",
       "departRefundPassed": "Tax refund tayyor bo‘lmasdan jo‘natildi",
       "unloaded": "Tushirish tugadi{missing, plural, =0 {} other {, # ta karobka chiqmadi}}",
       "closed": "Partiya yopildi",
@@ -9074,6 +9084,18 @@
     }
   },
   "savollar": {
+    "deputy": {
+      "title": "Logist o‘rinbosari",
+      "hint": "Logist yo‘q kunlari uning ishini tanlangan VED qiladi: plan, mashina, tax refund. Muddat tugagach huquq o‘zi qaytadi.",
+      "who": "Kim",
+      "from": "Qaysi kundan",
+      "to": "Qaysi kungacha",
+      "save": "Belgilash",
+      "now": "Hozir: {name}, {from} dan {to} gacha",
+      "later": "Kutilyapti: {name}, {from} dan {to} gacha",
+      "stop": "To‘xtatish",
+      "done": "Saqlandi"
+    },
     "markAsked": "So‘radim, mijoz javob bermadi",
     "askedAt": "Mijozdan so‘ralgan: {at}",
     "homeMine": "Prixodlar: sizning ishingiz",
@@ -9174,6 +9196,7 @@
       "validation": "Ma’lumot noto‘g‘ri",
       "forbidden": "Ruxsat yo‘q",
       "busy": "Hozir band, yana bir marta bosing",
+      "dates": "Sanalar noto‘g‘ri: 60 kundan oshmasin va bugundan oldin tugamasin",
       "not_a_ved": "Bu hodimda VED roli yo‘q",
       "nobody": "Kamida bitta VEDni belgilang"
     },

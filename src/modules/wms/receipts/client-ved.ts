@@ -18,7 +18,7 @@ const LOCK = sql`SELECT pg_advisory_xact_lock(hashtext('client-veds'))`;
 /** «How busy is this client»: his prixods of the last ninety days. */
 const BUSY_DAYS = 90;
 
-export type VedRefusal = 'server_behind' | 'not_found' | 'not_a_ved' | 'nobody';
+export type VedRefusal = 'server_behind' | 'not_found' | 'not_a_ved' | 'nobody' | 'dates';
 export class VedError extends Error {
   constructor(public readonly code: VedRefusal) {
     super(code);

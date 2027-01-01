@@ -122,7 +122,7 @@ describe('the wiring', () => {
 
   it('a reason counts only from a person who may pass', () => {
     const src = strip('src/app/(protected)/plans/actions.ts');
-    expect(src).toContain('const canPass = mayOverrideTrackGate(actor);');
+    expect(src).toContain('const canPass = await mayPassTruck(actor);');
     expect(src).toContain('const taxRefundReason = canPass && reason.length >= TRACK_REASON_MIN ? reason : undefined;');
   });
 

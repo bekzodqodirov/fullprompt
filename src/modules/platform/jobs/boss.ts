@@ -96,6 +96,7 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   ['meta-leads', async (b) => (await import('../../wms/crm/meta-jobs')).registerMetaLeadWorker(b)],
   ['stale-automation', async (b) => (await import('../automation/stale-jobs')).registerStaleAutomationWorker(b)],
   ['prixod-work', async (b) => (await import('../../wms/receipts/work-ledger')).registerPrixodWorkWorkers(b)],
+  ['logist-deputy', async (b) => (await import('../../wms/receipts/deputy')).registerDeputyWorker(b)],
   ['client-invoice-reminders', async (b) => (await import('../../wms/receipts/client-side')).registerInvoiceReminderWorker(b)],
   ['client-notices', async (b) => (await import('../../wms/notices/arrival-jobs')).registerClientNoticeWorker(b)],
   ['calc-overdue', async (b) => (await import('../../wms/calc/jobs')).registerCalcWorker(b)],

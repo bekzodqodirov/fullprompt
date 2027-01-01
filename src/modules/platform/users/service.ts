@@ -531,3 +531,15 @@ export async function activeNoLoginPeople(): Promise<{ id: string; fullName: str
     .where(and(eq(users.loginEnabled, false), eq(users.active, true)))
     .orderBy(asc(users.fullName));
 }
+
+/** A role lent for a time (the logist's stand-in, 0185) — false when the person already holds it. In the caller's transaction. */
+export async function lendRoleTx(tx: Tx, userId: string, code: string): Promise<boolean> {
+  const [role] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.code, code));
+  if (!role) return false;
+  const put = await tx.insert(userRoles).values({ userId, roleId: role.id }).onConflictDoNothing().returning({ id: userRoles.userId });
+  return put.length > 0;
+}
+export async function returnRoleTx(tx: Tx, userId: string, code: string): Promise<void> {
+  const [role] = await tx.select({ id: roles.id }).from(roles).where(eq(roles.code, code));
+  if (role) await tx.delete(userRoles).where(and(eq(userRoles.userId, userId), eq(userRoles.roleId, role.id)));
+}

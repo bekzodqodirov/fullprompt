@@ -8,7 +8,7 @@ import { visibleChanges } from '../../platform/audit/history';
  * prints it (`other`), never dropped — a new writer shows up plainly instead of silently.
  */
 export const LENTA_KEYS = [
-  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'departDocsYes', 'departDocsNo', 'docReady', 'docNotNeeded', 'docOff', 'docFile', 'docsOpenSent', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
+  'opened', 'departInvoiceYes', 'departInvoiceNo', 'departRefundYes', 'departRefundNo', 'departRefundPassed', 'departUnreadyPassed', 'departDocsYes', 'departDocsNo', 'docReady', 'docNotNeeded', 'docOff', 'docFile', 'docsOpenSent', 'arrived', 'plate', 'plateChanged', 'plateCleared', 'driver', 'driverCleared', 'loadRemoved', 'loadingDone', 'departed',
   'unloaded', 'closed', 'cancelled', 'countLoad', 'crateLoad', 'countAccept', 'countUndone', 'crateAccept', 'bulkUnload',
   'missingFound', 'missingAtOrigin', 'missingLost', 'position', 'checkpoint', 'checkpointOff', 'renamed', 'numberReleased',
   'rerouted', 'sentToAgent', 'sentToAgentOff', 'customsFirm', 'customsByClient', 'customsNone', 'customsCleared',
@@ -105,6 +105,8 @@ function answerDrafts(after: Obj): LentaDraft[] {
   }
   const passed = str(after.taxRefundOverride);
   if (passed) out.push({ icon: '⚠️', key: 'departRefundPassed', params: {}, note: passed });
+  const unready = str(after.unreadyOverride);
+  if (unready) out.push({ icon: '⚠️', key: 'departUnreadyPassed', params: {}, note: unready });
   return out;
 }
 

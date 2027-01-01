@@ -28,8 +28,7 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
    the owner.
 4. **The client's side** — built, at the end: pod klyuch or himself, the invoice given or needed, the check in the cabinet.
 5. **The day** — built, at the end: each person's morning list, the owner's evening table.
-6. **The stop**: unready cargo stays off a plan leaving China, the logist's rights change, a stand-in for the logist. Switched
-   on by the owner after two weeks of warnings.
+6. **The stop** — built, switched OFF, at the end: unready cargo stays off a plan leaving China, the logist's rights change, a stand-in for the logist.
 
 ## Part 1 as built (0180)
 
@@ -86,3 +85,12 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
 - **Morning, 09:20**: one message per person — what to ask the clients (`morningLists`) and the office's own work (`officeLists`). A client with no VED goes
   to the owner. **Evening, 19:40**: the table to the super admins (`prixod_day_sent`, once a day); `/savollar/kun` for them and the admins, any day.
 - **«⏳ So'radim, mijoz javob bermadi»** on the card and in the bot. Stated: older days show a step's waiting as it last stood.
+
+## Part 6 as built (0185)
+
+- **`prixod_gate`** (off): `submitPlan` and `departBatch` to abroad refuse `prixod_not_ready` with the prixods' names; `mayPassUnready` = super_admin, admin,
+  with a typed reason kept in the history (`unreadyOverride`) and the truck's «Lenta».
+- **`tarkib_ved_only`** (off): `mayWriteTarkib` at the composition's one door.
+- **The logist's stand-in**: one VED, two days, one at a time; hourly job + at once on save. His home is the logist's on those days; his own VED work stays
+  under «Meniki».
+- **The owner turns them on** in Settings. Order agreed: the VEDs write for a week, then `tarkib_ved_only`; two weeks of warnings, then `prixod_gate`.

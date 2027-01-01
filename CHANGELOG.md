@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2027-01-01 — Tayyor bo'lmagan yukni to'xtatish va logist o'rinbosari (6-bo'lak)
+
+Qaroringiz: tayyor bo'lmagan yukni faqat siz va admin o'tkazadi, tarkibni faqat VED va admin yozadi, logist yo'q kuni o'rnida VED turadi.
+Migratsiya bor: 0185. **Ikkala cheklov ham o'chirilgan holda keladi, siz yoqmaguningizcha hech narsa o'zgarmaydi.**
+
+- **Sozlamalar → `prixod_gate`** (ikki hafta ogohlantirishdan keyin yoqing): Xitoydan chetga chiqadigan planga «Tayyor» bo'lmagan prixod qo'shilmaydi,
+  «Jo'natish» ham to'xtaydi va qaysi prixodlar ekanini aytadi. Faqat siz va admin sababini yozib o'tkazasiz, sabab tarixda qoladi. Shu yoqilganda
+  logist tax refund va taqiqlangan tovar bo'yicha ham o'tkaza olmaydi.
+- **Sozlamalar → `tarkib_ved_only`** (VEDlar bir hafta o'zlari yozib ko'nikkandan keyin yoqing): logist tarkibni faqat ko'radi.
+- **Logist o'rinbosari**: «Prixod savollari → Mijozlar va VED» sahifasida VEDni va sanalarni tanlaysiz. O'sha kunlari u plan tuzadi, mashina jo'natadi,
+  logistga boradigan xabarlar unga boradi. Muddat tugagach huquq o'zi qaytib olinadi.
+- Xitoy ichidagi reyslar hech qachon to'xtamaydi.
+
 ## 2027-01-01 — Kim nima qildi (5-bo'lak)
 
 So'rovingiz: «ishchilar qiladgan ishi kunlik ishi nomalum bardak korinyabti». Migratsiya bor: 0184. Yukni to'xtatmaydi.

@@ -7,7 +7,8 @@ import { usersWithRoles } from '../../platform/notifications/service';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { tashkentDay } from '../../platform/time/tashkent';
 import { questionRows, type QuestionRow } from './questions';
-import { logists, syncQuietly } from './work-ledger';
+import { logists } from './deputy';
+import { syncQuietly } from './work-ledger';
 import { STEP_WORDS } from './work-text';
 
 /**

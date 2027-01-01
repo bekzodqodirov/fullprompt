@@ -18,6 +18,7 @@ import { cancelTasksFor } from '../../platform/tasks/service';
 import { retireTaskCopiesSoon } from '../../platform/notifications/retire-tasks';
 import { emitEvent } from '../../platform/events/service';
 import { PLANNABLE_STATUSES } from '../boxes/shelf';
+import { unreadyInPlan } from '../receipts/gate';
 import { nextBatchCode } from '../codes';
 import { mintBatchPairCode } from '../tracking/devices';
 import {
@@ -70,6 +71,8 @@ export const submitPlanSchema = z.object({
    * only; the server splits each line shelf first.
    */
   road: z.boolean().optional(),
+  /** Why cargo that is not «Tayyor» goes anyway (part 6) — an admin's word; the action judges who typed it. */
+  unreadyReason: z.string().max(300).optional(),
   /**
    * Cargo still at a factory (docs/ZAVOD-PLANDA.md): one owner's whole load on
    * one trip. WHICH load only — what is in it the server reads itself.
@@ -132,7 +135,7 @@ export async function availableByLot(
  * a resubmit after changes_requested adds version N+1. Versions are
  * immutable snapshots.
  */
-export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
+export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext, opts: { unreadyReason?: string } = {}) {
   if (!ctx.actorId) throw new PlanError('unauthenticated');
   const actorId = ctx.actorId;
   if (input.originWarehouseId === input.destWarehouseId) throw new PlanError('same_warehouse');
@@ -145,6 +148,8 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
   const road = await planRoadReady();
   const withRoad = road.on && input.road === true;
   const factoryOn = await planFactoryReady();
+  const unready = await unreadyInPlan({ ...input, lotIds: input.lines.map((line) => line.lotId), crateIds });
+  if (unready.length > 0 && !opts.unreadyReason) throw new PlanError('prixod_not_ready', unready.join(', '));
 
   return db.transaction(async (tx) => {
     // Whole crates → per-lot lines carrying the crate id, so approval can
@@ -372,6 +377,7 @@ export async function submitPlan(input: SubmitPlanInput, ctx: AuditContext) {
         totalM3,
         ...(roadBoxes > 0 ? { roadBoxes } : {}),
         ...(factoryBoxes > 0 ? { factoryBoxes } : {}),
+        ...(unready.length > 0 ? { unreadyOverride: `${opts.unreadyReason} — ${unready.join(', ')}` } : {}),
       },
     });
     return { plan: plan!, version: version! };

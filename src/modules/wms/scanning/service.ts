@@ -1,3 +1,4 @@
+import { unreadyAboard } from '../receipts/gate';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { v5 as uuidv5 } from 'uuid';
 import { z } from 'zod';
@@ -942,13 +943,16 @@ export async function shortLoadedLine(batchId: string, ids: string[], codes: str
 export async function departBatch(
   batchId: string,
   ctx: AuditContext,
-  opts: { taxRefundReason?: string; answers?: DepartAnswersRecord } = {},
+  opts: { taxRefundReason?: string; unreadyReason?: string; answers?: DepartAnswersRecord } = {},
 ) {
   if (!ctx.actorId) throw new ScanError('unauthenticated');
   const actorId = ctx.actorId;
   const road = await planRoadReady();
   const factoryOn = await planFactoryReady();
   const tracksOn = await taxRefundTracksReady();
+  // «Tayyor bo'lmagan yuk ketmaydi» (part 6), once the owner has switched it on.
+  const unready = await unreadyAboard(batchId);
+  if (unready.length > 0 && !opts.unreadyReason) throw new ScanError('prixod_not_ready', { lots: unready });
   return db.transaction(async (tx) => {
     // One loading change at a time per truck (0112): a count press must
     // never read a truck this call is half-way through changing.
@@ -1014,6 +1018,7 @@ export async function departBatch(
         status: 'in_transit',
         boxCount: loaded.length,
         ...(held.length > 0 ? { taxRefundOverride: `${opts.taxRefundReason} — ${held.join(', ')}` } : {}),
+        ...(unready.length > 0 ? { unreadyOverride: `${opts.unreadyReason} — ${unready.join(', ')}` } : {}),
         ...(opts.answers ? { departAnswers: opts.answers } : {}),
       },
     });

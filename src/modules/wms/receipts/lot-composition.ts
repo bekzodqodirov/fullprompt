@@ -1,3 +1,4 @@
+import { mayWriteTarkib } from './gate';
 import { createHash } from 'node:crypto';
 import { eq, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -6,7 +7,6 @@ import { lotCompositionLines, receiptLots, receipts } from '../../platform/db/sc
 import { isServerBehind } from '../../platform/db/errors';
 import { writeAudit, type AuditContext } from '../../platform/audit/service';
 import type { ScopedActor } from '../../platform/rbac/scope';
-import { mayOpenBatchVed } from '../batches/card-door';
 import { crossesBorderSql } from '../batches/internal';
 import { lockTruckLoading, setCountLockTimeout } from '../scanning/count-rules';
 import { batchMemberFilter } from '../scanning/unload';
@@ -85,15 +85,6 @@ type Grants = { has(code: string): boolean };
 export type CompositionActor = ScopedActor & { id: string; permissions: Grants };
 
 /**
- * The Bojxona tab's audience is the composition's writer — one rule
- * (`ved.docs ∨ plans.manage`). `receipts.edit` is NOT widened: the warehouse
- * that cannot re-sticker does not state a customs composition either.
- */
-export function mayWriteComposition(permissions: Grants): boolean {
-  return mayOpenBatchVed(permissions);
-}
-
-/**
  * A paper document, not a carton photo (the judge's decision 3): a non-photo
  * file, or anything uploaded after the prixod was confirmed. Every prixod
  * received with a general photo already carries the warehouse's CARTON
@@ -121,7 +112,7 @@ export async function compositionDoor(
   lotId: string,
   opts: { requireConfirmed: boolean },
 ): Promise<{ lot: typeof receiptLots.$inferSelect; receipt: typeof receipts.$inferSelect }> {
-  if (!mayWriteComposition(actor.permissions)) throw new CompositionError('forbidden');
+  if (!(await mayWriteTarkib(actor.permissions))) throw new CompositionError('forbidden');
   if (!UUID.test(lotId)) throw new CompositionError('forbidden');
   const lot = await db.query.receiptLots.findFirst({ where: eq(receiptLots.id, lotId) });
   if (!lot) throw new CompositionError('forbidden');

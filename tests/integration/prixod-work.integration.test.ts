@@ -82,7 +82,7 @@ describe('one person’s day', () => {
   it('asked and unanswered by the client is waiting, not lateness — for a day, then he must ask again', async () => {
     await sync(0);
     await markAsked(receipt, ctx('seller'));
-    await db.execute(sql`UPDATE receipt_ask_waits SET asked_at = ${day(3).toISOString()}::timestamptz WHERE receipt_id = ${receipt}::uuid`);
+    await db.execute(sql`UPDATE receipt_ask_waits SET client_asked_at = ${day(3).toISOString()}::timestamptz WHERE receipt_id = ${receipt}::uuid`);
     await sync(3, 9);
     expect(figures(await mine(3))).toEqual({ given: 0, done: 0, left: 1, late: 0, waiting: 1 });
     await sync(5);

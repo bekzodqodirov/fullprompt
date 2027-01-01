@@ -1,5 +1,6 @@
 'use server';
 
+import { mayWriteTarkib } from '@/modules/wms/receipts/gate';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '@/modules/platform/db/client';
 import { attachments, batches, boxes, receiptLots } from '@/modules/platform/db/schema';
@@ -27,7 +28,6 @@ import { isUuidShaped } from '@/modules/platform/audit/fields';
 import {
   CompositionError,
   compositionDoor,
-  mayWriteComposition,
   paperCompositionsFor,
   setLineCodes,
 } from '@/modules/wms/receipts/lot-composition';
@@ -186,7 +186,7 @@ export async function suggestTnvedForLineAction(
   lineId: string,
 ): Promise<Suggested & { photo?: boolean }> {
   const actor = await vedActor();
-  if (!actor || !mayWriteComposition(actor.permissions)) return { ok: false, error: 'forbidden' };
+  if (!actor || !(await mayWriteTarkib(actor.permissions))) return { ok: false, error: 'forbidden' };
   if (!isUuidShaped(batchId) || !isUuidShaped(lotId) || !isUuidShaped(lineId)) {
     return { ok: false, error: 'forbidden' };
   }
@@ -341,7 +341,7 @@ export async function saveLineCodesAction(
 ): Promise<{ ok: boolean; revs: Record<string, number>; saved?: number; error?: string; refused?: string[] }> {
   const revs: Record<string, number> = {};
   const actor = await vedActor();
-  if (!actor || !mayWriteComposition(actor.permissions)) return { ok: false, revs, error: 'forbidden' };
+  if (!actor || !(await mayWriteTarkib(actor.permissions))) return { ok: false, revs, error: 'forbidden' };
   // Every id is bound into a uuid comparison below: a malformed one is a
   // forged post and answers «forbidden», never a 22P02 error page.
   if (!isUuidShaped(batchId) || entries.some((e) => !isUuidShaped(e.lotId) || !isUuidShaped(e.lineId))) {

@@ -19,8 +19,9 @@ import { invoiceHomeSql } from './client-invoice-sql';
 import { CLIENT_INVOICE_TYPE } from './client-invoice-words';
 import { clientSideReady } from './client-side-ready';
 import { vedsToday } from './client-ved';
-import { clientConfirmsReady } from './lot-check-ready';
+import { clientConfirmsReady, lotChecksReady } from './lot-check-ready';
 import { clientDisputeSql, lotCheckStateSql, lotClientJoinSql, lotClientOnSql, lotTarkibJoinSql, lotTarkibOnSql } from './lot-check-sql';
+import { logists } from './deputy';
 import { lotGoodsShownSql } from './lot-name';
 import {
   askerOf,
@@ -303,6 +304,8 @@ export interface QuestionRow {
   /** The seller who asks; null = the malumotchi. */
   askerId: string | null;
   askerName: string | null;
+  /** Today's logists: the stand-in while there is one. */
+  logistIds: string[];
   /** Who holds the malumotchi role — alone or beside another job; nobody = the admins' own list (`isClerk`). */
   clerks: string[];
   /** The VED who works it today, and whom the client is tied to when that is somebody else. */
@@ -325,7 +328,7 @@ interface RawRow {
       special: SpecialKind[] | null; completed_at: string | null; returned_at: string | null; return_reason: string | null;
       returned_by: string | null; lots: number; boxes: number; kg: number; m3: number; goods_name: string;
       no_tarkib: number; no_code: number; manager_id: string | null; manager_name: string | null; manager_sells: boolean;
-      tied_to: string | null; asked_at: string | null;
+      tied_to: string | null; client_asked_at: string | null;
 }
 
 /**
@@ -384,7 +387,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
               SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
                WHERE ur.user_id = m.id AND ro.code = 'super_admin')) AS manager_sells,
            cv.user_id::text AS tied_to,
-           ${asks ? sql`(SELECT aw.asked_at::text FROM receipt_ask_waits aw WHERE aw.receipt_id = r.id)` : sql`NULL::text`} AS asked_at
+           ${asks ? sql`(SELECT aw.client_asked_at::text FROM receipt_ask_waits aw WHERE aw.receipt_id = r.id)` : sql`NULL::text`} AS client_asked_at
       FROM here h
       JOIN receipts r ON r.id = h.receipt_id
       JOIN lots l ON l.receipt_id = r.id
@@ -427,6 +430,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
     })),
   );
   const objections = await objectionsOn([...rows].map((r) => r.receipt_id), exec);
+  const logistIds = await logists(input.now);
   const today = tashkentDay(input.now);
   return [...rows].map((row) => {
     const answers: Answers = {
@@ -481,11 +485,12 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       askerId,
       askerName: askerId ? row.manager_name : null,
       clerks,
+      logistIds,
       vedId,
       vedName: vedId ? (names.get(vedId) ?? null) : null,
       insteadOf: vedId !== row.tied_to && row.tied_to ? (names.get(row.tied_to) ?? null) : null,
       since,
-      askedAt: row.asked_at ? new Date(row.asked_at) : null,
+      askedAt: row.client_asked_at ? new Date(row.client_asked_at) : null,
       papers: mine,
       refund: row.tax_yes ? (row.refund ?? 'none') : null,
       owed,
@@ -497,7 +502,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
 
 /** Prixods with a lot whose «xato» from the client still stands — the lot card's own sentence (`lotCheckStateSql`, a ❌ nothing vouches past). */
 async function objectionsOn(ids: string[], exec: Db | Tx): Promise<Set<string>> {
-  if (ids.length === 0 || !(await clientConfirmsReady())) return new Set();
+  if (ids.length === 0 || !(await lotChecksReady()) || !(await clientConfirmsReady())) return new Set();
   const refs = { lot: sql`l`, receipt: sql`r`, check: sql`lc` };
   const rows = (await exec.execute(sql`
     SELECT DISTINCT l.receipt_id::text AS id
@@ -567,7 +572,7 @@ export function isMine(row: QuestionRow, actor: TaxRefundActor, clerk: boolean):
   if (owes('ved') && row.vedId === actor.id) return true;
   if (owes('ask') && (row.askerId === actor.id || (clerk && (row.askerId === null || (row.turn === 'ask' && row.late > 0))))) return true;
   // The refund is the logist's: whoever plans the trucks and does not hold the VED's work.
-  return owes('logist') && actor.permissions.has('plans.manage') && !actor.permissions.has('ved.docs');
+  return owes('logist') && (row.logistIds.includes(actor.id) || (actor.permissions.has('plans.manage') && !actor.permissions.has('ved.docs')));
 }
 
 /** The home row's two figures — the same list `/savollar` opens on. */

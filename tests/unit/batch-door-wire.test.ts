@@ -265,7 +265,7 @@ describe('what the truck door cannot see — the other id in the same post', () 
     );
     const order = [
       'await vedActor()',
-      'mayWriteComposition(actor.permissions)',
+      'await mayWriteTarkib(actor.permissions)',
       'isUuidShaped(lineId)',
       'mayOpenBatchCard(actor, batch)',
       'batchMemberFilter(batchId)',

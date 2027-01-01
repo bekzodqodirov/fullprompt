@@ -6,8 +6,10 @@ import { BackLink } from '@/components/back-link';
 import { PageHeader } from '@/components/ui/page';
 import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { clientVedRows, vedTeam } from '@/modules/wms/receipts/client-ved';
+import { currentDeputy } from '@/modules/wms/receipts/deputy';
+import { tashkentDay } from '@/modules/platform/time/tashkent';
 import { questionsReady } from '@/modules/wms/receipts/questions-ready';
-import { ClientVedSelect, VedTeam } from './ved-forms';
+import { ClientVedSelect, DeputyForm, VedTeam } from './ved-forms';
 
 const SHOWN = 100;
 
@@ -28,7 +30,8 @@ export default async function ClientVedsPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const q = (typeof params.q === 'string' ? params.q : '').trim().slice(0, 80);
   const ved = params.ved === 'yoq' ? null : isUuidShaped(params.ved) ? params.ved : undefined;
-  const [members, rows, untied] = await Promise.all([
+  const [deputy, members, rows, untied] = await Promise.all([
+    currentDeputy(new Date()),
     vedTeam(),
     clientVedRows({ q, ved }),
     clientVedRows({ ved: null }).then((list) => list.length),
@@ -39,6 +42,7 @@ export default async function ClientVedsPage({ searchParams }: { searchParams: P
       <BackLink href="/savollar" label={t('title')} />
       <PageHeader icon="users" title={t('ved.title')} />
       <VedTeam key={members.map((m) => `${m.id}:${m.clients > 0}`).join()} members={members} untied={untied} />
+      <DeputyForm key={deputy?.userId ?? 'none'} members={members} deputy={deputy} today={tashkentDay()} />
       <form method="get" className="flex gap-2">
         {params.ved && <input type="hidden" name="ved" value={params.ved} />}
         <input name="q" defaultValue={q} className="input min-w-0 flex-1" placeholder={t('ved.search')} aria-label={t('ved.search')} />

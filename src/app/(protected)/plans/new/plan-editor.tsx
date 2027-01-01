@@ -249,6 +249,8 @@ export function PlanEditor({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorLot, setErrorLot] = useState<string | null>(null);
+  // The plan holds cargo that is not «Tayyor» and the reader may pass it (part 6).
+  const [passing, setPassing] = useState<string | null>(null);
 
   useEffect(() => {
     // Origin changed: empty the table immediately (leaving the old origin's
@@ -542,6 +544,7 @@ export function PlanEditor({
         lines: [...selection.entries()].map(([lotId, boxCount]) => ({ lotId, boxCount })),
         crateIds: [...selectedCrates],
         road,
+        unreadyReason: passing?.trim() || undefined,
         factory: [...factoryPicks].flatMap((key) => {
           const load = factoryLoads.get(key);
           return load ? [{ pickupId: load.pickupId, clientId: load.clientId, marking: load.marking }] : [];
@@ -550,11 +553,12 @@ export function PlanEditor({
       if (res.ok) router.push(`/plans/${res.planId}`);
       else {
         setError(res.error ?? 'error');
+        if (res.error === 'prixod_not_ready' && res.canPass) setPassing((was) => was ?? '');
         // «Not enough» names the lot and what IS there (`lotId:free`).
         const [lotId, free] = (res.detail ?? '').split(':');
         const lot = lots.find((l) => l.lotId === lotId);
         setErrorLot(
-          res.error === 'factory_gone' || res.error === 'factory_taken'
+          res.error === 'factory_gone' || res.error === 'factory_taken' || res.error === 'prixod_not_ready'
             ? (res.detail ?? null)
             : lot && free !== undefined
             ? `${codeIdentity(lot.marking, lot.clientCode).main}-${lot.letter} · ${free}`
@@ -1102,6 +1106,12 @@ export function PlanEditor({
           {t(`errors.${error}` as never) || tc('error')}
           {errorLot && <span className="block font-mono text-xs">{errorLot}</span>}
         </p>
+      )}
+      {passing !== null && (
+        <label className="label block">
+          {t('unreadyReason')}
+          <input className="input mt-1" value={passing} maxLength={300} data-testid="plan-unready-reason" onChange={(e) => setPassing(e.target.value)} />
+        </label>
       )}
 
       <div className="pb-safe fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface-raised shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">

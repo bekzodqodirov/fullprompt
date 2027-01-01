@@ -68,7 +68,7 @@ export function BatchActions({
 
   // «Jo‘natish» refused over tax-refund cargo that is not agreed (0169, his
   // 6a): which prixods, what they lack, and — for whoever may — the reason box.
-  const [held, setHeld] = useState<{ lots: string[]; need: 'agent' | 'papers'; canPass: boolean } | null>(null);
+  const [held, setHeld] = useState<{ lots: string[]; need: 'agent' | 'papers' | 'ready'; canPass: boolean } | null>(null);
   const [passReason, setPassReason] = useState('');
   // A truck leaving China for abroad: the invoices and the refund papers are asked first (2026-12-26). The answers
   // are kept for the second press, when the tax-refund hold asks a reason.
@@ -135,7 +135,7 @@ export function BatchActions({
         setAsked({ questions: res.questions, again: true });
       } else {
         setAsked(null);
-        if (res.error === 'tax_refund_not_ready' && res.held) setHeld(res.held);
+        if ((res.error === 'tax_refund_not_ready' || res.error === 'prixod_not_ready') && res.held) setHeld(res.held);
         else setError(res.error ?? 'error');
       }
     } catch {
@@ -171,7 +171,7 @@ export function BatchActions({
           moved = true;
           continue;
         }
-        if (res.error === 'tax_refund_not_ready' && res.held) setHeld(res.held);
+        if ((res.error === 'tax_refund_not_ready' || res.error === 'prixod_not_ready') && res.held) setHeld(res.held);
         else if (res.error === 'depart_questions' && res.questions) setAsked({ questions: res.questions, again: true });
         else setError(res.error ?? 'error');
         return;
@@ -295,12 +295,12 @@ export function BatchActions({
       )}
       {held && (
         <div className="space-y-2 rounded-lg bg-bad/10 p-2 text-sm" data-testid="depart-tax-refund-held" role="alert">
-          <p className="font-semibold text-bad">{held.need === 'agent' ? ttr('heldAgent') : ttr('heldPapers')}</p>
+          <p className="font-semibold text-bad">{held.need === 'ready' ? ttr('heldReady') : held.need === 'agent' ? ttr('heldAgent') : ttr('heldPapers')}</p>
           <p className="[overflow-wrap:anywhere]">{held.lots.join(', ')}</p>
           {held.canPass ? (
             <>
-              <Link href="/tax-refund" className="inline-block font-semibold text-brand-700 underline">
-                {ttr('heldOpen')}
+              <Link href={held.need === 'ready' ? '/savollar' : '/tax-refund'} className="inline-block font-semibold text-brand-700 underline">
+                {held.need === 'ready' ? ttr('heldReadyOpen') : ttr('heldOpen')}
               </Link>
               <label className="label" htmlFor="tax-refund-pass-reason">
                 {ttr('passReason')}
@@ -323,7 +323,7 @@ export function BatchActions({
               </button>
             </>
           ) : (
-            <p className="text-ink-700">{ttr('heldAsk')}</p>
+            <p className="text-ink-700">{held.need === 'ready' ? ttr('heldReadyAsk') : ttr('heldAsk')}</p>
           )}
         </div>
       )}

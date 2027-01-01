@@ -143,6 +143,9 @@ export const SETTING_DEFAULTS = {
   client_confirm_on_receipt: true,
   // The client sees who clears customs and whether his invoice is here, and answers both (0183, docs/PRIXOD-TARTIBI.md part 4).
   client_prixod_side: true,
+  // The owner's two switches of part 6 (wms/receipts/gate.ts): cargo that is not «Tayyor» stays, and the tarkib is the VED's.
+  prixod_gate: false,
+  tarkib_ved_only: false,
   /**
    * The customer cabinet's live 3D map and 3D cartons (the owner, 2026-12-30: «cabinet yoqdi shuni qoshsak
    * boladi»). Off puts every phone back on the flat map without a deploy.
