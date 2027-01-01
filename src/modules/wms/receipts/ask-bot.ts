@@ -52,7 +52,7 @@ export async function askCard(actor: AskActor, receiptId: string): Promise<Out> 
 }
 
 /** `decide` sees what stands now — a toggled mark is taken off by the same button. */
-export async function answerFromBot(
+export async function writeAskAnswer(
   actor: AskActor,
   receiptId: string,
   decide: (now: AskView) => { goods?: string; customs?: 'ours' | 'client'; tax?: 'yes' | 'no'; special?: string[] | null },

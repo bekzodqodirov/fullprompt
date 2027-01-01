@@ -44,7 +44,7 @@ export async function askPress(ctx: PressCtx, chatId: bigint, op: AskOp, receipt
     await answerPress(ctx, RECEIPT_ASK_SAY.notLinked);
     return;
   }
-  const { askCard, answerFromBot } = await import('../../wms/receipts/ask-bot');
+  const { askCard, writeAskAnswer } = await import('../../wms/receipts/ask-bot');
   if (op === 'o' || op === 'g') {
     const card = await askCard(actor, receiptId);
     if (!card.ok) {
@@ -61,7 +61,7 @@ export async function askPress(ctx: PressCtx, chatId: bigint, op: AskOp, receipt
     armWait<GoodsWait>(chatId, KIND, { receiptId, promptId: prompt.message_id }, GOODS_TTL_MS, prompt.date);
     return;
   }
-  const out = await answerFromBot(actor, receiptId, (now) => {
+  const out = await writeAskAnswer(actor, receiptId, (now) => {
     const special = specialOf(op);
     if (special) {
       const kinds = now.special ?? [];
@@ -116,8 +116,8 @@ export async function askTyped(
   if (!actor) return false;
   dropWait(chatId, KIND);
   await flushWaitWrites();
-  const { answerFromBot } = await import('../../wms/receipts/ask-bot');
-  const out = await answerFromBot(actor, wait.payload.receiptId, () => ({ goods: message.text }));
+  const { writeAskAnswer } = await import('../../wms/receipts/ask-bot');
+  const out = await writeAskAnswer(actor, wait.payload.receiptId, () => ({ goods: message.text }));
   await editMarkup({ chatId, messageId: wait.payload.promptId }).catch(() => undefined);
   if (out.ok) await ctx.reply(...sent(out.view));
   else await ctx.reply(askRefused(out.error));

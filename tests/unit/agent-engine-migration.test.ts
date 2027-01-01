@@ -359,6 +359,9 @@ describe('agent_action_rights ships EMPTY — a missing row is «Faqat odam», a
   });
 });
 
+/** A later migration may widen a CHECK again (0182 added a bot wait): the declaration says what the LAST one says. */
+const lastBody = (name: string) => tags.map((tag) => checkOf(sqlOf(tag), name)).filter((body) => body !== null).at(-1)!;
+
 describe('the drizzle declaration of every CHECK 0159 defines says what the SQL says', () => {
   it('the twin reader sees the declarations (and writes a column as the SQL names it)', () => {
     expect(twins.get('agent_drafts_anchor_check')?.[0]?.body).toContain('"anchor_tg_message_id" IS NOT NULL');
@@ -368,6 +371,6 @@ describe('the drizzle declaration of every CHECK 0159 defines says what the SQL 
   it.each(defined)('%s', (name) => {
     const declared = twins.get(name) ?? [];
     expect(declared.length, `${name}: ${declared.length} drizzle declarations`).toBe(1);
-    expect(norm(declared[0]!.body), `${name} in schema/${declared[0]!.file}`).toBe(norm(checkOf(SQL, name)!));
+    expect(norm(declared[0]!.body), `${name} in schema/${declared[0]!.file}`).toBe(norm(lastBody(name)));
   });
 });
