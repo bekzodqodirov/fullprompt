@@ -507,7 +507,7 @@ export const telegramChatWaits = pgTable(
     // and by 0148 with the AI sotuvchi's «✍️ Savolga javob» and «📝 Tuzatish» (spec §2.2, §3.1),
     // and by 0159 with «✍️ Javob yozish» under a case card (stage 1b P2).
     // ONE line on purpose: tests/unit/receipt-arrival.test.ts reads this mirror by its line.
-    check('telegram_chat_waits_kind_check', sql`${t.kind} IN ('task', 'staff_entry', 'ad_visit', 'cabinet_link', 'agent_edit', 'agent_price', 'agent_code', 'burst', 'receipt_files', 'agent_answer', 'agent_lesson', 'agent_case')`),
+    check('telegram_chat_waits_kind_check', sql`${t.kind} IN ('task', 'staff_entry', 'ad_visit', 'cabinet_link', 'agent_edit', 'agent_price', 'agent_code', 'burst', 'receipt_files', 'agent_answer', 'agent_lesson', 'agent_case', 'receipt_goods')`),
     check('telegram_chat_waits_window_check', sql`${t.expiresAt} > ${t.armedAt}`),
     check('telegram_chat_waits_payload_check', sql`jsonb_typeof(${t.payload}) = 'object'`),
     index('telegram_chat_waits_expires_idx').on(t.expiresAt),

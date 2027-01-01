@@ -270,7 +270,7 @@ describe('one message, where there were two', () => {
     expect(payload.calcState).toBe('no_deal');
     expect(text).toContain('❌ Bitim yo‘q — biriktiring yoki 🧮 hisoblatishga yuboring');
     expect(text).toContain('10 kor., 100 kg, 1 m³');
-    expect(buttonsFor(row.type, payload)).toEqual([[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }]]);
+    expect(buttonsFor(row.type, payload)).toEqual([[{ text: '📝 Savollarga javob', callback_data: `pq:o:${receiptId}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }]]);
 
     // The alarm is still an EVENT — the owner's automation rules listen to
     // it — and says that it was told through the prixod's own row.
@@ -373,7 +373,7 @@ describe('the alarm reaches somebody who can act', () => {
     // WHY it came to an admin — on the admins' copy alone.
     expect(text).toContain('👤 Mijozning sotuvchisi yo‘q — sizga yuborildi');
     expect(buttonsFor(row.type, row.payload as Record<string, unknown>)).toEqual([
-      [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }],
+      [{ text: '📝 Savollarga javob', callback_data: `pq:o:${receiptId}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }],
     ]);
   });
 
@@ -469,7 +469,7 @@ describe('what the fold must not touch', () => {
     const payload = mine[0]!.payload as Record<string, unknown>;
     expect(payload.via).toBe('assign');
     expect(renderTelegramText('ReceiptConfirmed', payload, 'uz').split('\n')[0]).toMatch(/^📥 Prixod mijozga biriktirildi — /);
-    expect(buttonsFor('ReceiptConfirmed', payload)).toEqual([[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }]]);
+    expect(buttonsFor('ReceiptConfirmed', payload)).toEqual([[{ text: '📝 Savollarga javob', callback_data: `pq:o:${receiptId}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }]]);
     // No alarm of any kind was written for the claim, to anybody.
     expect(of(adminId).filter((r) => r.type !== 'UnknownCargoReceived')).toEqual([]);
     const ev = await eventsOf(receiptId);

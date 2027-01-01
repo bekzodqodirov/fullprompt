@@ -191,8 +191,8 @@ export async function sendBack(receiptId: string, reason: string, ctx: QuestionC
   await tell(receiptId, await askersFor(row.askerId), ctx.actor.id, (name) => [
     `↩️ ${name}: VEDga ma’lumot yetmadi`,
     `Sabab: ${why}`,
-    'Mijozdan so‘rab, prixod kartasida yozing.',
-  ]);
+    'Mijozdan so‘rab, shu yerda yoki prixod kartasida yozing.',
+  ], true);
 }
 
 const auditCtx = (ctx: QuestionCtx, warehouseId: string | null) => ({
@@ -232,7 +232,13 @@ async function askersFor(sellerId: string | null): Promise<string[]> {
   return clerks.length > 0 ? clerks : usersWithRoles(['super_admin', 'admin']);
 }
 
-async function tell(receiptId: string, userIds: string[], exceptUserId: string, words: (name: string) => string[]): Promise<void> {
+async function tell(
+  receiptId: string,
+  userIds: string[],
+  exceptUserId: string,
+  words: (name: string) => string[],
+  ask = false,
+): Promise<void> {
   try {
     const [prixod] = (await db.execute(sql`
       SELECT coalesce(c.client_code, r.unclaimed_marking, '?') AS code, r.number
@@ -244,7 +250,7 @@ async function tell(receiptId: string, userIds: string[], exceptUserId: string, 
       exceptUserId,
       type: 'ReceiptQuestions',
       text: [...words(`${prixod?.code ?? '?'} · prixod ${prixod?.number ?? ''}`.trim()), ...(link ? [link] : [])].join('\n'),
-      extra: { receiptId },
+      extra: ask ? { receiptId, ask } : { receiptId },
     });
   } catch (err) {
     logger.warn({ err, receiptId }, '[questions] message failed — the answer stands');

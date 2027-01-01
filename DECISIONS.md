@@ -12640,3 +12640,10 @@ steps. No new column can disagree with the work.
 2198. **A good without a TNVED code is named at «Jo'natish»** (`codeless`): the rules are found by code, so an uncoded good had asked nothing at all.
 2199. **The plan warns and does not stop** (`planning/readiness.ts`, fail-soft): stopping is part 6, switched on by the owner after two weeks. On a phone a
 row of the plan is a card; its units are CSS, so no test and no copy reads them.
+2200. **The bot answers a prixod's questions through the card's own door and writer** (0182, `receipts/ask-bot.ts` → `answerQuestions`): nothing the site
+refuses can be written from Telegram.
+2201. **A button says the state it leaves, never «turn it over»** (`sb` / `xb`): a press delivered twice after a restart changes nothing. The last mark taken
+back is «not asked»; «none of them» has its own button.
+2202. **The typed goods are a durable wait above the reply door** (`receipt_goods`): the prompt asks for a reply, and a task or AI wait armed later wins.
+2203. **One morning message per person, not per prixod** (`receipt_ask_daily`, 09:20): seller the next day, the malumotchi from a day late, the owner from the
+second, and the owner at once about what nobody else holds.

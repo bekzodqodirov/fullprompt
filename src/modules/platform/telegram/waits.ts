@@ -44,7 +44,9 @@ export type WaitKind =
   | 'agent_lesson'
   // «✍️ Javob yozish» under a case card (0159, stage 1b P2): the person's answer to the AI's question, keyed by the
   // CASE — the question no longer lives on the reply draft.
-  | 'agent_case';
+  | 'agent_case'
+  // «✍️ Ichida nima borini yozish» under a prixod's questions (0182): receipt-ask-door.ts's own.
+  | 'receipt_goods';
 
 /** Unix SECONDS, Telegram's unit. */
 export interface WaitEntry<P> {

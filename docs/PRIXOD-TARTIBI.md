@@ -24,7 +24,7 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
    paper with who gets it and whether it is ready; an early hint off `special` and the goods' words before a code exists; the
    readiness sign; no green «tarkib bo'yicha tekshirilgan» without a code; «Jo'natish» names the goods without one; the plan
    on a phone.
-3. **From the bot**: the questions in the seller's «Prixod keldi» message, reminders, day two → the malumotchi, day three →
+3. **From the bot** — built, at the end: the questions in the seller's «Prixod keldi» message, reminders, day two → the malumotchi, day three →
    the owner.
 4. **The client's side**: pod klyuch or himself, the invoice given or needed, the check in the cabinet.
 5. **The day**: each person's morning list, the owner's evening table.
@@ -58,3 +58,13 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
 - **The plan** (`planning/readiness.ts`): each row says what its prixod owes, the button says how many chosen ones are unready.
   Nothing is refused. On a phone a row is a card.
 - **«Jo'natish»** names the goods with no code. The lot's green sign is amber «kodi yo'q» until every line has one.
+
+## Part 3 as built (0182)
+
+- «📝 Savollarga javob» is the first button of «Prixod keldi», of the malumotchi's own message and of the VED's «qaytardi». The card
+  is one message edited in place; the goods are typed after a prompt that stands half an hour and survives a restart.
+- The malumotchi hears at once about a client nobody sells to. Every morning at 09:20 each person gets one list: the seller from
+  the day after the arrival, the malumotchi from one day late, the owner from two, and the owner about everything that has no
+  holder.
+- Stated: a person whose Telegram is not linked hears nothing (the admins' «Prixod keldi» copy says so); the client's invoice file is still
+  put on the card.

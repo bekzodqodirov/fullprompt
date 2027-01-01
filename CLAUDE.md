@@ -194,7 +194,7 @@ pnpm build && pnpm e2e  # 44 e2e
 | **The truck's invoice edited in the system** — the draft, «Baza» by the typed value, the 90 + 15 day rule, the hidden reference, no price of ours; a tarkib good's own picture | `docs/FURA-INVOYSI.md` — his answers of 2026-12-29, BUILT, migration 0175 |
 | **Lgotalar** — which act lowers a TNVED code's duty, until when, on what condition; how a new act is added | `docs/LGOTALAR.md` — his «tenved kodlarda ligota bolsa» of 2026-12-28, BUILT, migration 0173 |
 | **One client's invoice for several prixods** — the ties, what stayed off the truck, the questions at «Jo'natish» and their answers in the «Lenta» | `docs/MIJOZ-INVOYSI.md` — his design of 2026-12-26, BUILT, migration 0172 |
-| **Whose turn a prixod is** — the four questions, the malumotchi, one VED per client, the parts still to build | `docs/PRIXOD-TARTIBI.md` — his answers of 2027-01-01, parts 1 and 2 BUILT, migrations 0180 and 0181 |
+| **Whose turn a prixod is** — the four questions, the malumotchi, one VED per client, the parts still to build | `docs/PRIXOD-TARTIBI.md` — his answers of 2027-01-01, parts 1-3 BUILT, migrations 0180-0182 |
 | **The AI answers price requests by e-mail** — connecting a mailbox, what it does and does not do | `docs/AI-POCHTA.md` — BUILT, migration 0179 |
 | The nightly database dump in the owner's Telegram; restoring from it; the off-site options for photographs | `docs/BACKUP.md` (first section and «Tiklash»), DECISIONS #1918-#1927 — his «2b qogani yulduzcha» of 2026-12-22, BUILT, no migration |
 | «Pul qayerga ketdi» — every cost and expense in one place, the twin alarm, the filter's own total, money with counterparties | `docs/SARFLAR.md` — §8 binding, §9 as built, §10 = the filter and the counterparties (2026-12-22) |
@@ -4435,7 +4435,12 @@ own (`agent/run.ts`) over a context built by hand; `pressSend` is the one way a 
 must reach 182).** «Is this prixod ready» is `questionRows(...).owed` and nothing else; a new requirement is a step in `owedOn`. The papers of a prixod are
 `docrules/receipt.ts`. An e2e that departs uncoded cargo abroad goes through `tests/e2e/depart.ts`.
 
-**Latest migration: 0181** (`prixod_papers`, `when` …160; ledger must reach **182**). Before
+**Round — prixod savollari in the bot, part 3 (2027-01-01; DECISIONS #2200-#2203; migration 0182 `prixod_ask`, `when` …161 — ledger must
+reach 183).** `telegram/receipt-ask.ts` = words and buttons (`pq:<op>:<receipt>`), `receipts/ask-bot.ts` = the door, `receipts/ask-morning.ts` = who is
+reminded. A new keyboard on «Prixod keldi» changes the exact rows four test files pin.
+
+**Latest migration: 0182** (`prixod_ask`, `when` …161; ledger must reach **183**). Before
+it: 0181 (`prixod_papers`, `when` …160). Before
 it: 0180 (`prixod_questions`, `when` …159). Before
 it: 0179 (`agent_mail`, `when` …158). Before
 it: 0178 (`client_sms`, `when` …157). Before
@@ -4621,7 +4626,7 @@ subscribed, app published, permanent token (`expires_at: 0`) in the server
 are `docs/ADS.md` §3 and DECISIONS #659.
 
 **Deploy note, still true for the next one:** migrations must reach the journal
-length — **182** since 0181 (181 since 0180, 180 since 0179, 179 since 0178, 178 since 0177, 177 since 0176, 176 since 0175, 175 since 0174, 174 since 0173, 173 since 0172, 172 since 0171, 171 since 0170, 170 since 0169, 169 since 0168, 168 since 0167, 167 since 0166, 166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
+length — **183** since 0182 (182 since 0181, 181 since 0180, 180 since 0179, 179 since 0178, 178 since 0177, 177 since 0176, 176 since 0175, 175 since 0174, 174 since 0173, 173 since 0172, 172 since 0171, 171 since 0170, 170 since 0169, 169 since 0168, 168 since 0167, 167 since 0166, 166 since 0165, 165 since 0164, 164 since 0163, 163 since 0162, 162 since 0161, 161 since 0160, 160 since 0159, 159 since 0158, 158 since 0157, 157 since 0156, 156 since 0155, 155 since 0154, 154 since 0153, 153 since 0152, 152 since 0151, 151 since 0150, 150 since 0149, 149 since 0148, 148 since 0147, 147 since 0146, 146 since 0145, 145 since 0144, 144 since 0143, 143 since 0142, 142 since 0141, 141 since 0140, 140 since 0139, 139 since 0138, 138 since 0137, 137 since 0136, 136 since 0135, 135 since 0134, 134 since 0133, 133 since 0132, 132 since 0131, 131 since 0130, 130 since 0129, 129 since 0128, 128 since 0127, 127 since 0126, 126 since 0125, 125 since 0124, 124 since 0123, 123 since 0122, 122 since 0121, 121 since 0120, 117 since 0116). His server CONFIRMED **113** («deploy qildim
 113 chiqdi», 2026-09-28, after PR #98 — the truck card and «Pul»), then took
 0113-0119 on 2026-09-29 («Ishladi yahwi hammasi» — working, count not quoted),
 and PRs #103-#105 on 2026-09-30 («deploy qildim ishladi»; `/api/version` read

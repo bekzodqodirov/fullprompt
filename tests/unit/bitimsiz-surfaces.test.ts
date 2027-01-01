@@ -118,6 +118,7 @@ describe('«Prixod keldi» with the bitimsiz state — one sentence per state', 
 });
 
 describe('«🧮 Hisoblatish» — its own row after 📎, a URL, only where a calculation is the answer', () => {
+  const ask = [{ text: '📝 Savollarga javob', callback_data: `pq:o:${ID}` }];
   const files = [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${ID}` }];
   const hisob = [{ text: RECEIPT_HISOB_BUTTON, url: `https://gsrwms.uz/receipts/${ID}/hisob` }];
   const rows = (payload: Record<string, unknown>) => buttonsFor('ReceiptConfirmed', { receiptId: ID.toUpperCase(), ...payload });
@@ -125,18 +126,18 @@ describe('«🧮 Hisoblatish» — its own row after 📎, a URL, only where a c
   it('no deal (no calculation elsewhere) and no_calc, on an https origin', () => {
     process.env.APP_URL = 'https://gsrwms.uz/';
     expect(RECEIPT_HISOB_BUTTON).toBe('🧮 Hisoblatish');
-    expect(rows({ dealState: 'none', calcState: 'no_deal' })).toEqual([files, hisob]);
-    expect(rows({ dealState: 'priced', dealCode: 'B-1', calcState: 'no_calc' })).toEqual([files, hisob]);
+    expect(rows({ dealState: 'none', calcState: 'no_deal' })).toEqual([ask, files, hisob]);
+    expect(rows({ dealState: 'priced', dealCode: 'B-1', calcState: 'no_calc' })).toEqual([ask, files, hisob]);
     // The claim door's row too, and under the alarm's type.
-    expect(buttonsFor('UnquotedCargo', { receiptId: ID, dealState: 'none', calcState: 'no_deal', via: 'assign' })).toEqual([files, hisob]);
+    expect(buttonsFor('UnquotedCargo', { receiptId: ID, dealState: 'none', calcState: 'no_deal', via: 'assign' })).toEqual([ask, files, hisob]);
   });
 
   it('never for ⏳, ok, a calculation elsewhere, or a row with no state', () => {
     process.env.APP_URL = 'https://gsrwms.uz';
-    expect(rows({ dealState: 'unpriced', dealCode: 'B-1', calcState: 'in_calc' })).toEqual([files]);
-    expect(rows({ dealState: 'priced', dealCode: 'B-1', calcState: 'ok' })).toEqual([files]);
-    expect(rows({ dealState: 'none', calcState: 'no_deal', calcElsewhere: 'deal', calcDealCode: 'B-9' })).toEqual([files]);
-    expect(rows({ dealState: 'none' })).toEqual([files]);
+    expect(rows({ dealState: 'unpriced', dealCode: 'B-1', calcState: 'in_calc' })).toEqual([ask, files]);
+    expect(rows({ dealState: 'priced', dealCode: 'B-1', calcState: 'ok' })).toEqual([ask, files]);
+    expect(rows({ dealState: 'none', calcState: 'no_deal', calcElsewhere: 'deal', calcDealCode: 'B-9' })).toEqual([ask, files]);
+    expect(rows({ dealState: 'none' })).toEqual([ask, files]);
     expect(buttonsFor('ReceiptConfirmed', { receiptId: ID })).toBeNull();
     expect(arrivalWantsHisob('ReceiptConfirmed', { calcState: 'no_deal' })).toBe(false);
   });
@@ -144,10 +145,10 @@ describe('«🧮 Hisoblatish» — its own row after 📎, a URL, only where a c
   it('no https origin, no URL button — a refused one would take the message with it', () => {
     for (const url of ['http://localhost:3000', '', 'not a url']) {
       process.env.APP_URL = url;
-      expect(rows({ dealState: 'none', calcState: 'no_deal' })).toEqual([files]);
+      expect(rows({ dealState: 'none', calcState: 'no_deal' })).toEqual([ask, files]);
     }
     delete process.env.APP_URL;
-    expect(rows({ dealState: 'none', calcState: 'no_deal' })).toEqual([files]);
+    expect(rows({ dealState: 'none', calcState: 'no_deal' })).toEqual([ask, files]);
   });
 
   it('ONE test of «may this be a URL button»: the day list asks it too', () => {
@@ -161,7 +162,7 @@ describe('«🧮 Hisoblatish» — its own row after 📎, a URL, only where a c
 });
 
 describe('a refused keyboard keeps its callbacks and loses no link', () => {
-  const callbacks: BotButton[][] = [[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${ID}` }]];
+  const callbacks: BotButton[][] = [[{ text: '📝 Savollarga javob', callback_data: `pq:o:${ID}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${ID}` }]];
   const hisob: BotButton[] = [{ text: '🧮 Hisoblatish', url: `https://x.uz/receipts/${ID}/hisob` }];
   const open: BotButton[] = [{ text: '🔗 Bitim biriktirish', url: `https://x.uz/receipts/${ID}#bitim` }];
 

@@ -1,5 +1,18 @@
 # CHANGELOG
 
+## 2027-01-01 — Savollar Telegramda (3-bo'lak)
+
+Savolingiz: «sotuvchi prixodni qanday toldiradi telegram botdanmi». Migratsiya bor: 0182. Yukni to'xtatmaydi.
+
+- **«Prixod keldi» xabarida «📝 Savollarga javob» tugmasi**: bosilsa, 4 savol bitta xabarda chiqadi. Rastamojka, tax refund va batareya/suyuqlik/kukun/
+  brend tugma bilan, ichida nima borligi yozib yuboriladi. Javob o'sha zahoti prixod kartasiga tushadi, hammasi yozilsa navbat VEDga o'tadi.
+- **Malumotchiga** sotuvchisi yo'q yoki super admin akkauntidagi mijozning yuki kelgan zahoti xabar boradi, o'sha tugma bilan.
+- **Har kuni 09:20 da eslatma**: kim qaysi prixodni so'rashi kerakligi, har biriga tugma. Birinchi kun sotuvchiga, bir kun kechiksa malumotchiga ham,
+  ikki kun kechiksa sizga ham. Kuniga bitta xabar, kutayotgan narsa bo'lmasa, xabar bormaydi.
+- VED «Ma'lumot yetmaydi» deb qaytarsa, xabarning o'zida javob berish tugmasi bor.
+
+**Shart**: hodimning Telegrami tizimga ulangan bo'lishi kerak, ulanmaganiga xabar bormaydi.
+
 ## 2027-01-01 — Prixodning hujjatlari va «Tayyor» belgisi (2-bo'lak)
 
 So'rovingiz: «ozbekistonga kirishiga tosqinlik qiladgan sertifikatlar … htoydan chiqishiga qarshilik qiladgan shular prixodni tayyor

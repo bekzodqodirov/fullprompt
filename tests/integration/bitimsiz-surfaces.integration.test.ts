@@ -459,7 +459,7 @@ describe('«Prixod keldi» — both doors write the state', () => {
     process.env.APP_URL = 'https://gsrwms.uz';
     try {
       expect(buttonsFor('ReceiptConfirmed', payload)).toEqual([
-        [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }],
+        [{ text: '📝 Savollarga javob', callback_data: `pq:o:${receiptId}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${receiptId}` }],
         [{ text: '🧮 Hisoblatish', url: `https://gsrwms.uz/receipts/${receiptId}/hisob` }],
       ]);
     } finally {
@@ -489,7 +489,7 @@ describe('«Prixod keldi» — both doors write the state', () => {
     const saved = process.env.APP_URL;
     process.env.APP_URL = 'https://gsrwms.uz';
     try {
-      expect(buttonsFor('ReceiptConfirmed', payload)).toEqual([[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${r}` }]]);
+      expect(buttonsFor('ReceiptConfirmed', payload)).toEqual([[{ text: '📝 Savollarga javob', callback_data: `pq:o:${r}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${r}` }]]);
     } finally {
       if (saved === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = saved;
@@ -584,7 +584,7 @@ describe('the drain: «🧮» goes out, and a refused keyboard keeps its callbac
     expect(sends()).toHaveLength(1);
     expect(sends()[0]!.body.reply_markup).toEqual({
       inline_keyboard: [
-        [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${RID}` }],
+        [{ text: '📝 Savollarga javob', callback_data: `pq:o:${RID}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${RID}` }],
         [{ text: '🧮 Hisoblatish', url: `${APP}/receipts/${RID}/hisob` }],
         [{ text: '↗️ Ochish', url: `${APP}/receipts/${RID}` }],
       ],
@@ -599,7 +599,7 @@ describe('the drain: «🧮» goes out, and a refused keyboard keeps its callbac
     await queue('ReceiptConfirmed', arrival);
     await drain();
     const [, second] = sends();
-    expect(second!.body.reply_markup).toEqual({ inline_keyboard: [[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${RID}` }]] });
+    expect(second!.body.reply_markup).toEqual({ inline_keyboard: [[{ text: '📝 Savollarga javob', callback_data: `pq:o:${RID}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${RID}` }]] });
     const text = htmlToPlain(String(second!.body.text));
     expect(text).toContain(`🧮 Hisoblatish: ${APP}/receipts/${RID}/hisob`);
     expect(text).toContain(`${APP}/receipts/${RID}`);
