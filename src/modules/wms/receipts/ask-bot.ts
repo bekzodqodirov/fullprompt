@@ -6,6 +6,7 @@ import type { ScopedActor } from '../../platform/rbac/scope';
 import type { AskView } from '../../platform/telegram/receipt-ask';
 import { receiptRefileFacts } from '../deals/service';
 import { settleInvoiceOffer } from './client-side';
+import { askedLately, markAsked } from './work-ledger';
 import { SPECIAL_KINDS, type SpecialKind } from './question-rules';
 import { answerQuestions, QuestionError, questionRows, type QuestionRefusal, type QuestionRow } from './questions';
 import { mayReadReceipt } from './read-door';
@@ -32,6 +33,7 @@ export function askViewOf(row: QuestionRow): AskView {
     tax: row.answers.tax,
     special: row.answers.special,
     returned: row.returned?.reason ?? null,
+    waiting: askedLately(row, new Date()),
     next: !asked ? null : row.owed.length === 0 ? 'Prixod tayyor.' : `Endi navbat VEDda${row.vedName ? `: ${row.vedName}` : ''}.`,
   };
 }
@@ -80,6 +82,19 @@ export async function settleAskInvoice(actor: AskActor, receiptId: string, accep
   if (typeof row === 'string') return { ok: false, error: row };
   try {
     await settleInvoiceOffer(receiptId, accept, { actor });
+  } catch (err) {
+    if (err instanceof QuestionError) return { ok: false, error: err.code };
+    throw err;
+  }
+  return askCard(actor, receiptId);
+}
+
+/** «⏳ So'radim, mijoz javob bermadi» (0184). */
+export async function markAskWaiting(actor: AskActor, receiptId: string): Promise<Out> {
+  const row = await rowFor(actor, receiptId);
+  if (typeof row === 'string') return { ok: false, error: row };
+  try {
+    await markAsked(receiptId, { actor });
   } catch (err) {
     if (err instanceof QuestionError) return { ok: false, error: err.code };
     throw err;

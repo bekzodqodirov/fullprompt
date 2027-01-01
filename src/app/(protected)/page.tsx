@@ -13,6 +13,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { Section } from '@/components/ui/page';
 import { myDay } from '@/modules/platform/tasks/service';
 import { endOfToday } from '@/modules/platform/tasks/view';
+import { mayOpenQuestions, myPrixodWork } from '@/modules/wms/receipts/questions';
 import { type WarehouseFlowCounts } from '@/modules/wms/home/flow';
 import { homeIncomingTrucks, type HomeTruckGroup } from '@/modules/wms/home/incoming-trucks';
 import {
@@ -106,6 +107,15 @@ export default async function HomePage() {
         ? await birthdaysOn(tashkentDay(), actor.id)
         : [];
 
+  // «Meniki» of /savollar, for everybody a prixod's work can fall on (part 5) — a failed read is a home without the row.
+  const prixodWork = mayOpenQuestions(actor)
+    ? await myPrixodWork(actor).catch((err: unknown) => {
+        console.warn('[home] prixod work not read', err instanceof Error ? err.message : err);
+        return null;
+      })
+    : null;
+  const tsv = await getTranslations('savollar');
+
   return (
     <div className="space-y-6">
       <div>
@@ -153,6 +163,18 @@ export default async function HomePage() {
             ))}
           </p>
         </div>
+      )}
+
+      {prixodWork && prixodWork.mine > 0 && (
+        <FlowRow
+          href="/savollar?holat=meniki"
+          icon="clipboard"
+          label={tsv('homeMine')}
+          sub={prixodWork.late > 0 ? tsv('homeLate', { n: prixodWork.late }) : null}
+          count={prixodWork.mine}
+          warn={prixodWork.late > 0}
+          testid="home-prixod-work"
+        />
       )}
 
       {flow ? (

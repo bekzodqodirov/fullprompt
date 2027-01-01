@@ -7,9 +7,9 @@ export const RECEIPT_ASK_BUTTON = '📝 Savollarga javob';
 /**
  * o open · g goods · cu / cc customs ours / the client · ty / tn tax refund yes / no · s0 none of the special goods ·
  * sb sl sp sr battery, liquid, powder, brand · xb xl xp xr the same, taken back. Each says the END state, never «turn it
- * over»: a press delivered twice after a restart changes nothing. ia / ix (0183): the file the client sent is his invoice / is not.
+ * over»: a press delivered twice after a restart changes nothing. ia / ix (0183): the file the client sent is his invoice / is not. w (0184): asked, the client has not answered yet.
  */
-export const ASK_OPS = ['o', 'g', 'cu', 'cc', 'ty', 'tn', 's0', 'sb', 'sl', 'sp', 'sr', 'xb', 'xl', 'xp', 'xr', 'ia', 'ix'] as const;
+export const ASK_OPS = ['o', 'g', 'cu', 'cc', 'ty', 'tn', 's0', 'sb', 'sl', 'sp', 'sr', 'xb', 'xl', 'xp', 'xr', 'ia', 'ix', 'w'] as const;
 export type AskOp = (typeof ASK_OPS)[number];
 
 export interface AskView {
@@ -24,6 +24,8 @@ export interface AskView {
   special: readonly string[] | null;
   /** The VED's words, when he sent it back. */
   returned: string | null;
+  /** The client was asked lately and has not answered: his day, not the seller's. */
+  waiting: boolean;
   /** Everything is answered: whose turn it is now. */
   next: string | null;
 }
@@ -56,6 +58,7 @@ export function askText(v: AskView): string {
     '',
   ];
   if (v.customs === 'client') lines.push('🧾 Mijozning invoysini prixod kartasidagi invoys qatoriga qo‘ying.');
+  if (v.waiting && !v.next) lines.push('⏳ Mijozdan so‘ralgan, javobi kutilyapti.');
   lines.push(v.next ? `✅ Hamma savolga javob bor. ${v.next}` : 'Bilmaganingizni bosmang, ertaga yana so‘rayman.');
   return lines.join('\n');
 }
@@ -75,6 +78,7 @@ export function askKeyboard(v: AskView, origin: string | null): { inline_keyboar
       SPECIAL.slice(0, 2).map(mark),
       SPECIAL.slice(2).map(mark),
       [press('s0', '4-savol: hech biri yo‘q', v.special?.length === 0)],
+      ...(v.next ? [] : [[press('w', '⏳ So‘radim, mijoz javob bermadi', v.waiting)]]),
       [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${id}` }],
       ...(origin ? [[{ text: '↗️ Prixodni ochish', url: `${origin}/receipts/${id}` }]] : []),
     ],

@@ -12657,3 +12657,10 @@ being looked at, and no papers are made on a photo of a carton. A client correct
 Tashkent time.
 2208. **«Xato bor» holds the readiness, not the truck** (`owedOn` step `objection`, the lot card's own sentence): the keepers are told to weigh again, the
 logist or the VED closes it. The client's silence holds nothing.
+2209. **The ledger remembers, it does not decide** (0184 `prixod_work`, `receipts/work-ledger.ts`): `owedOn` stays the one sentence; the sweep writes down when
+each step began and ended. An arrival and an answer are synced at once, so work done within minutes is counted.
+2210. **The unit of the day is the PRIXOD, not the step**: four questions answered on one prixod are one job, done only when nothing of that side is left.
+2211. **«Done» is the hand that did it** (`closerSql`): the answer's and the tarkib's own author; where the work names nobody, whoever's it was. One
+person wrote 95 of 111 tarkibs under three roles, and a table crediting the holder would have hidden that.
+2212. **Waiting for the client is not lateness** (`receipt_ask_waits`): a press good for that day and the next. The logist's stages have no agreed day, so
+they are never late. What leaves China still owed is «chala jo'nadi», nobody's «done».

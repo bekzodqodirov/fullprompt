@@ -7,6 +7,8 @@ import { usersWithRoles } from '../../platform/notifications/service';
 import { notifyStaffTelegram } from '../../platform/notifications/staff';
 import { tashkentDay } from '../../platform/time/tashkent';
 import { questionRows, type QuestionRow } from './questions';
+import { logists, syncQuietly } from './work-ledger';
+import { STEP_WORDS } from './work-text';
 
 /**
  * «Mijozdan so'rang» every morning (part 3 of docs/PRIXOD-TARTIBI.md; the owner's days: the seller one day, then the
@@ -56,6 +58,30 @@ export function morningLists(
   return out;
 }
 
+/** The VED's and the logist's own work (part 5): a client with no VED yet is the owner's to hear of. */
+export function officeLists(rows: readonly QuestionRow[], people: { logists: readonly string[]; owners: readonly string[] }): Map<string, QuestionRow[]> {
+  const out = new Map<string, QuestionRow[]>();
+  for (const row of rows) {
+    const owes = (owner: 'ved' | 'logist') => row.owed.some((one) => one.owner === owner);
+    const hear = new Set([...(owes('ved') ? (row.vedId ? [row.vedId] : people.owners) : []), ...(owes('logist') ? people.logists : [])]);
+    for (const id of hear) out.set(id, [...(out.get(id) ?? []), row]);
+  }
+  for (const [id, mine] of out) out.set(id, [...mine].sort((a, b) => b.late - a.late || a.receivedAt.getTime() - b.receivedAt.getTime()));
+  return out;
+}
+
+/** «Tarkib va hujjatlar» — the same day's list for the office, each prixod with what it owes that person's side. */
+export function officeText(rows: readonly QuestionRow[], me: string): string {
+  const lines = [`🧾 Tayyorlash kerak: ${rows.length} ta prixod`];
+  for (const row of rows.slice(0, LINES)) {
+    const mine = row.owed.filter((one) => one.owner !== 'ask' && (one.owner === 'logist' ? row.vedId !== me : true));
+    const what = (mine.length > 0 ? mine : row.owed.filter((one) => one.owner !== 'ask')).map((one) => STEP_WORDS[one.step]).join(', ');
+    lines.push(`• ${row.code ?? '?'} · ${row.number ?? ''} — ${what}${row.turn === 'ved' && row.late > 0 ? ` · ${row.late} kun kechikdi` : ''}`);
+  }
+  if (rows.length > LINES) lines.push(`… yana ${rows.length - LINES} ta`);
+  return lines.join('\n');
+}
+
 const WORDS: Record<string, string> = {
   goods: 'ichida nima bor', customs: 'rastamojka', tax: 'tax refund', special: 'batareya/suyuqlik/brend', fix: 'VED qaytardi', invoice: 'mijozning invoysi',
 };
@@ -68,7 +94,7 @@ export function morningText(rows: readonly QuestionRow[], me: string, link: stri
     lines.push(`• ${row.code ?? '?'} · ${row.number ?? ''} — ${what}${whose}${row.late > 0 && row.turn === 'ask' ? ` · ${row.late} kun kechikdi` : ''}`);
   }
   if (rows.length > LINES) lines.push(`… yana ${rows.length - LINES} ta`);
-  lines.push(link);
+  if (link) lines.push(link);
   return lines.join('\n');
 }
 
@@ -76,24 +102,24 @@ export function morningText(rows: readonly QuestionRow[], me: string, link: stri
 export async function sweepReceiptAskMorning(opts: { asOf: Date; receiptIds?: string[]; userIds?: string[] }): Promise<{ messages: number }> {
   if (!(await dailyReady())) return { messages: 0 };
   const rows = await questionRows({ now: opts.asOf, receiptIds: opts.receiptIds });
-  const lists = morningLists(
-    rows,
-    { clerks: await usersWithRoles(['info_clerk']), owners: await usersWithRoles(['super_admin']) },
-    tashkentDay(opts.asOf),
-  );
+  const owners = await usersWithRoles(['super_admin']);
+  const lists = morningLists(rows, { clerks: await usersWithRoles(['info_clerk']), owners }, tashkentDay(opts.asOf));
+  const office = officeLists(rows, { logists: await logists(), owners });
   const link = `${(process.env.APP_URL ?? '').replace(/\/$/, '')}/savollar`;
   let messages = 0;
-  for (const [userId, mine] of lists) {
+  for (const userId of new Set([...lists.keys(), ...office.keys()])) {
+    const mine = lists.get(userId) ?? [];
+    const work = office.get(userId) ?? [];
     if (opts.userIds && !opts.userIds.includes(userId)) continue;
     try {
       const claimed = (await db.execute(sql`
         INSERT INTO receipt_ask_daily (user_id, day, sent_at, count)
-        VALUES (${userId}::uuid, ${tashkentDay(opts.asOf)}::date, ${opts.asOf.toISOString()}::timestamptz, ${mine.length})
+        VALUES (${userId}::uuid, ${tashkentDay(opts.asOf)}::date, ${opts.asOf.toISOString()}::timestamptz, ${mine.length + work.length})
         ON CONFLICT (user_id, day) DO NOTHING RETURNING user_id
       `)) as unknown as unknown[];
       if (claimed.length === 0) continue;
       const asks = mine.slice(0, BUTTONS).map((row) => ({ receiptId: row.receiptId, label: `${row.code ?? '?'} · ${row.number ?? ''}` }));
-      messages += await notifyStaffTelegram({ userIds: [userId], type: 'ReceiptQuestions', text: morningText(mine, userId, link), extra: { asks } });
+      messages += await notifyStaffTelegram({ userIds: [userId], type: 'ReceiptQuestions', text: [mine.length > 0 ? morningText(mine, userId, work.length > 0 ? '' : link) : '', work.length > 0 ? `${officeText(work, userId)}\n${link}` : ''].filter(Boolean).join('\n\n'), extra: { asks } });
     } catch (err) {
       if (isServerBehind(err)) throw err;
       logger.error({ err, userId }, '[questions] morning message failed for one person');
@@ -118,6 +144,8 @@ export async function registerReceiptAskMorningWorker(boss: PgBoss): Promise<voi
 export async function askClerksOnReceipt(input: { payload: Record<string, unknown> }): Promise<void> {
   const receiptId = typeof input.payload.receiptId === 'string' ? input.payload.receiptId : null;
   if (!receiptId) return;
+  // The questions are somebody's from this minute (0184): answered within the hour, they still count as done today.
+  await syncQuietly(receiptId);
   const clerks = await usersWithRoles(['info_clerk']);
   if (clerks.length === 0) return;
   const [row] = await questionRows({ receiptIds: [receiptId], now: new Date() });

@@ -40,6 +40,7 @@ import { setTaxRefund } from './tax-refund';
 import { mayMarkTaxRefund, TaxRefundError, type TaxRefundActor, type TaxRefundFacts, type TaxRefundRefusal } from './tax-refund-door';
 import { isTrackStage, trackAllows } from './tax-refund-track-rules';
 import { taxRefundReady, taxRefundTracksReady } from './taxrefund-ready';
+import { workReady } from './work-ready';
 
 /**
  * The four questions of a prixod (0180, docs/PRIXOD-TARTIBI.md): who answers,
@@ -170,6 +171,7 @@ export async function answerQuestions(receiptId: string, patch: AnswerPatch, ctx
     return was!.returnedBy;
   });
 
+  await ledger(receiptId);
   if (back && back !== ctx.actor.id) {
     await tell(receiptId, [back], ctx.actor.id, (name) => [`✅ ${name}: savolingizga javob yozildi`, 'Endi navbat sizda.']);
   }
@@ -201,12 +203,16 @@ export async function sendBack(receiptId: string, reason: string, ctx: QuestionC
       after: { askReturned: why },
     });
   });
+  await ledger(receiptId);
   await tell(receiptId, await askersFor(row.askerId), ctx.actor.id, (name) => [
     `↩️ ${name}: VEDga ma’lumot yetmadi`,
     `Sabab: ${why}`,
     'Mijozdan so‘rab, shu yerda yoki prixod kartasida yozing.',
   ], true);
 }
+
+/** The day's ledger (0184) hears of a turn that moved — late import: it reads this file. */
+const ledger = async (receiptId: string) => (await import('./work-ledger')).syncQuietly(receiptId);
 
 const auditCtx = (ctx: QuestionCtx, warehouseId: string | null) => ({
   actorId: ctx.actor.id,
@@ -305,6 +311,10 @@ export interface QuestionRow {
   insteadOf: string | null;
   /** Days past the deadline of whoever's turn it is. */
   late: number;
+  /** When that turn began. */
+  since: Date;
+  /** The client was last asked: «so'radim, javob bermadi» (0184). */
+  askedAt: Date | null;
 }
 
 interface RawRow {
@@ -315,7 +325,7 @@ interface RawRow {
       special: SpecialKind[] | null; completed_at: string | null; returned_at: string | null; return_reason: string | null;
       returned_by: string | null; lots: number; boxes: number; kg: number; m3: number; goods_name: string;
       no_tarkib: number; no_code: number; manager_id: string | null; manager_name: string | null; manager_sells: boolean;
-      tied_to: string | null;
+      tied_to: string | null; asked_at: string | null;
 }
 
 /**
@@ -330,6 +340,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
   const seats = await seatUserIds();
   const tracks = await taxRefundTracksReady();
   const refs = await clientInvoiceRefsReady();
+  const asks = await workReady();
   const { team, away } = await vedsToday();
   const here = ids
     ? sql`SELECT r.id AS receipt_id FROM receipts r WHERE r.id IN (${uuidList(ids)})`
@@ -372,7 +383,8 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
            (m.id IS NOT NULL AND ${canLogInSql('m')} AND NOT EXISTS (
               SELECT 1 FROM user_roles ur JOIN roles ro ON ro.id = ur.role_id
                WHERE ur.user_id = m.id AND ro.code = 'super_admin')) AS manager_sells,
-           cv.user_id::text AS tied_to
+           cv.user_id::text AS tied_to,
+           ${asks ? sql`(SELECT aw.asked_at::text FROM receipt_ask_waits aw WHERE aw.receipt_id = r.id)` : sql`NULL::text`} AS asked_at
       FROM here h
       JOIN receipts r ON r.id = h.receipt_id
       JOIN lots l ON l.receipt_id = r.id
@@ -472,6 +484,8 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       vedId,
       vedName: vedId ? (names.get(vedId) ?? null) : null,
       insteadOf: vedId !== row.tied_to && row.tied_to ? (names.get(row.tied_to) ?? null) : null,
+      since,
+      askedAt: row.asked_at ? new Date(row.asked_at) : null,
       papers: mine,
       refund: row.tax_yes ? (row.refund ?? 'none') : null,
       owed,
@@ -554,6 +568,14 @@ export function isMine(row: QuestionRow, actor: TaxRefundActor, clerk: boolean):
   if (owes('ask') && (row.askerId === actor.id || (clerk && (row.askerId === null || (row.turn === 'ask' && row.late > 0))))) return true;
   // The refund is the logist's: whoever plans the trucks and does not hold the VED's work.
   return owes('logist') && actor.permissions.has('plans.manage') && !actor.permissions.has('ved.docs');
+}
+
+/** The home row's two figures — the same list `/savollar` opens on. */
+export async function myPrixodWork(actor: TaxRefundActor & { roles: readonly string[] }): Promise<{ mine: number; late: number }> {
+  const rows = await questionRows({ now: new Date() });
+  const clerk = isClerk(actor, rows[0]?.clerks ?? []);
+  const mine = visibleRows(rows, actor).filter((row) => isMine(row, actor, clerk));
+  return { mine: mine.length, late: mine.filter((row) => row.late > 0).length };
 }
 
 /** One paper answered or tied on the prixod's own list: the office's door, over the goods as the SERVER reads them. */

@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { SPECIAL_KINDS, type Answers, type Question, type SpecialKind } from '@/modules/wms/receipts/question-rules';
-import { answerQuestionsAction, sendBackAction, settleOfferAction, type QuestionActionError } from './question-actions';
+import { answerQuestionsAction, markAskedAction, sendBackAction, settleOfferAction, type QuestionActionError } from './question-actions';
 
 /**
  * «Mijozdan so'raladi» — the prixod's four questions on its card (0180,
@@ -28,6 +28,7 @@ export function QuestionsPanel({
   taxLeaving,
   tiedInvoices,
   client,
+  asked,
 }: {
   receiptId: string;
   answers: Answers;
@@ -42,6 +43,8 @@ export function QuestionsPanel({
   /** How many other prixods stand on this one's client invoice. */
   tiedInvoices: number;
   /** What the client himself said or sent, waiting for a colleague (0183); null = nothing of his is read here. */
+  /** «Mijozdan so'ralgan»: when, as the page prints it; null = not lately. */
+  asked: string | null;
   client: { said: 'ours' | 'client' | null; files: { id: string; name: string }[]; noChat: boolean } | null;
 }) {
   const t = useTranslations('savollar');
@@ -149,6 +152,17 @@ export function QuestionsPanel({
               )}
             </span>
           ))}
+        </p>
+      )}
+
+      {mayAnswer && unasked.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2">
+          {asked && <span data-testid="asked-at">⏳ {t('askedAt', { at: asked })}</span>}
+          {!asked && (
+            <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="mark-asked" onClick={() => send(() => markAskedAction(receiptId))}>
+              ⏳ {t('markAsked')}
+            </button>
+          )}
         </p>
       )}
 

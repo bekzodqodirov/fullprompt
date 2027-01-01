@@ -6,7 +6,7 @@ import type { QuestionRow } from '@/modules/wms/receipts/questions';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const view = (over: Partial<AskView> = {}): AskView => ({
-  receiptId: ID, title: 'GS500 · prixod YW-1', cargo: 'x · 40 karobka', goods: null, goodsKnown: false, customs: null, tax: null, special: null, returned: null, next: null, ...over,
+  receiptId: ID, title: 'GS500 · prixod YW-1', cargo: 'x · 40 karobka', goods: null, goodsKnown: false, customs: null, tax: null, special: null, returned: null, waiting: false, next: null, ...over,
 });
 
 describe('a prixod’s questions in the bot', () => {

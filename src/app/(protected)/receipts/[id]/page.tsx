@@ -66,7 +66,7 @@ import { reaskLineDrawn } from '@/modules/wms/receipts/reask-line';
 import { DOCUMENT_PHOTO } from '@/components/photo-grades';
 import { listPartners } from '@/modules/wms/partners/service';
 import { maySeeStaffMoney, payerView } from '@/modules/wms/partners/staff';
-import { tashkentDay } from '@/modules/platform/time/tashkent';
+import { tashkentMinute, tashkentDay } from '@/modules/platform/time/tashkent';
 import { tillOptionsFor } from '@/modules/wms/costing/till-props';
 import { costSightFor, mayReadCostAmounts, tillView } from '@/modules/wms/costing/cost-sight';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
@@ -115,6 +115,7 @@ import { clientInvoiceCard, type InvoiceHome } from '@/modules/wms/receipts/clie
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { goodsPair } from '@/modules/platform/text/goods-pair';
+import { askedLately } from '@/modules/wms/receipts/work-ledger';
 import { clientSideOn, clientSides } from '@/modules/wms/receipts/client-side';
 import { CLIENT_INVOICE_OFFER_TYPE } from '@/modules/wms/receipts/client-side-rules';
 import { mayAnswerPapers, maySendBack, questionRows } from '@/modules/wms/receipts/questions';
@@ -959,6 +960,7 @@ export default async function ReceiptDetailPage({
           tiedInvoices={
             invoiceCard?.home && invoiceCard.home.id === id ? invoiceCard.home.prixods.filter((p) => p.id !== id).length : 0
           }
+          asked={question.askedAt && askedLately(question, new Date()) ? tashkentMinute(question.askedAt) : null}
           client={
             clientSide && {
               said: clientSide.said,

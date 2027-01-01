@@ -1,5 +1,17 @@
 # CHANGELOG
 
+## 2027-01-01 — Kim nima qildi (5-bo'lak)
+
+So'rovingiz: «ishchilar qiladgan ishi kunlik ishi nomalum bardak korinyabti». Migratsiya bor: 0184. Yukni to'xtatmaydi.
+
+- **Ertalab 09:20 da har hodimga o'z ro'yxati**: sotuvchiga so'raladigan prixodlar, VEDga tarkib va hujjatlar, logistga tax refund va qayta tortish.
+  Bosh sahifada ham «Prixodlar: sizning ishingiz» qatori bor.
+- **Kechqurun 19:40 da sizga jadval**: har hodimga nechta prixod berildi, nechtasini qildi, nechtasi qoldi, nechtasi kechikdi. Istalgan kun uchun
+  «Prixod savollari» ichida «Kim nima qildi» sahifasida ham turadi, uni siz va adminlar ko'radi.
+- **Mijozni kutish kechikish emas**: «⏳ So'radim, mijoz javob bermadi» bosilsa, o'sha kun va ertasi «kutyapti» deb sanaladi, keyin yana so'rash kerak.
+- **Xitoydan chala jo'nagan yuk** jadvalda nomi bilan: nimasi yetishmay ketgani yozilgan.
+- Ishni haqiqatda kim qilgan bo'lsa, o'shaning nomiga yoziladi: tarkibni boshqa odam yozsa, jadvalda o'sha odam ko'rinadi.
+
 ## 2027-01-01 — Mijoz ham ko'radi va javob beradi (4-bo'lak)
 
 So'rovingiz: «bu malumotlar ham klientda korinib tursin pod klyuch? Yokida rastamojka ozingizda invoce berilgan yokida bering? Ogohlantirish. Va

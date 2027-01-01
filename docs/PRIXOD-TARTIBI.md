@@ -27,7 +27,7 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
 3. **From the bot** — built, at the end: the questions in the seller's «Prixod keldi» message, reminders, day two → the malumotchi, day three →
    the owner.
 4. **The client's side** — built, at the end: pod klyuch or himself, the invoice given or needed, the check in the cabinet.
-5. **The day**: each person's morning list, the owner's evening table.
+5. **The day** — built, at the end: each person's morning list, the owner's evening table.
 6. **The stop**: unready cargo stays off a plan leaving China, the logist's rights change, a stand-in for the logist. Switched
    on by the owner after two weeks of warnings.
 
@@ -79,3 +79,10 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
   «Invoys, qabul» moves it to `client_invoice` and marks customs his, «Invoys emas» removes it and asks again.
 - **The check**: the same question and tag as the bot's (`cabinetPrixods`). «Xato bor» tells the keepers and stands on the prixod as `objection`.
 - Stated: a client whose chat is also a staff chat uploads in the cabinet; one with no chat is asked by phone, and the card says so.
+
+## Part 5 as built (0184)
+
+- **The ledger**: `syncPrixodWork` every five minutes and after an arrival or an answer; `dayReport(day)` reads it for the page and the message.
+- **Morning, 09:20**: one message per person — what to ask the clients (`morningLists`) and the office's own work (`officeLists`). A client with no VED goes
+  to the owner. **Evening, 19:40**: the table to the super admins (`prixod_day_sent`, once a day); `/savollar/kun` for them and the admins, any day.
+- **«⏳ So'radim, mijoz javob bermadi»** on the card and in the bot. Stated: older days show a step's waiting as it last stood.

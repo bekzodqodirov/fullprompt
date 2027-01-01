@@ -157,6 +157,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   askGoods: 'askGoods',
   askCustoms: 'askCustoms',
   askClientSays: 'askClientSays',
+  askWaiting: 'askWaiting',
   clientInvoiceOffer: 'clientInvoiceOffer',
   askTax: 'askTax',
   askSpecial: 'askSpecial',

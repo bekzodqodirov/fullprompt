@@ -5,6 +5,7 @@ import { getActor } from '@/modules/platform/rbac/authorize';
 import { EmptyState, PageHeader } from '@/components/ui/page';
 import { trimMeasure } from '@/modules/wms/receipts/card-totals';
 import { isClerk, isMine, mayOpenQuestions, questionRows, visibleRows, type QuestionRow } from '@/modules/wms/receipts/questions';
+import { maySeeDay } from '@/modules/wms/receipts/work-door';
 import { questionsReady } from '@/modules/wms/receipts/questions-ready';
 import { turnFaces } from './words';
 
@@ -76,6 +77,11 @@ export default async function QuestionsPage({ searchParams }: { searchParams: Pr
     <div className="mx-auto max-w-lg space-y-4 md:max-w-4xl">
       <PageHeader icon="clipboard" title={t('title')} />
       <p className="text-sm text-ink-500">{t('hint')}</p>
+      {maySeeDay(actor) && (
+        <Link href="/savollar/kun" className="btn-secondary btn-sm" data-testid="questions-day">
+          📋 {t('day.title')}
+        </Link>
+      )}
       {nobody > 0 && (
         <p className="rounded-lg bg-warn/10 p-3 text-sm font-semibold text-warn" data-testid="questions-no-clerk">
           ⚠️ {t('noClerk', { n: nobody })}{' '}

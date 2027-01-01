@@ -10,6 +10,7 @@ import { db } from '@/modules/platform/db/client';
 import { receipts } from '@/modules/platform/db/schema';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { SPECIAL_KINDS } from '@/modules/wms/receipts/question-rules';
+import { markAsked } from '@/modules/wms/receipts/work-ledger';
 import { settleInvoiceOffer } from '@/modules/wms/receipts/client-side';
 import { answerQuestions, QuestionError, sendBack, type QuestionCtx, type QuestionRefusal } from '@/modules/wms/receipts/questions';
 
@@ -62,4 +63,9 @@ export async function sendBackAction(receiptId: unknown, reason: unknown): Promi
 export async function settleOfferAction(receiptId: unknown, accept: unknown): Promise<QuestionActionResult> {
   if (typeof accept !== 'boolean') return { ok: false, error: 'validation' };
   return press(receiptId, (id, ctx) => settleInvoiceOffer(id, accept, ctx));
+}
+
+/** «So'radim, mijoz javob bermadi» (0184). */
+export async function markAskedAction(receiptId: unknown): Promise<QuestionActionResult> {
+  return press(receiptId, markAsked);
 }

@@ -69,6 +69,13 @@ export async function askPress(ctx: PressCtx, chatId: bigint, op: AskOp, receipt
     if (done.ok) await ctx.reply(...sent(done.view));
     return;
   }
+  if (op === 'w') {
+    const { markAskWaiting } = await import('../../wms/receipts/ask-bot');
+    const done = await markAskWaiting(actor, receiptId);
+    await answerPress(ctx, done.ok ? '⏳ Belgilandi, ertaga yana so‘rang' : askRefused(done.error));
+    if (done.ok) await ctx.editMessageText(...sent(done.view)).catch((err: unknown) => logger.debug({ err }, '[ask] card not redrawn'));
+    return;
+  }
   const out = await writeAskAnswer(actor, receiptId, (now) => {
     const special = specialOf(op);
     if (special) {
