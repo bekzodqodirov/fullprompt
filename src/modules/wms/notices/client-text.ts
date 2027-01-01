@@ -8,6 +8,7 @@ import {
   stageLabel,
   type ClientLabels,
 } from '@/modules/platform/telegram/client-labels';
+import { wantsInvoice, type ClientSide } from '../receipts/client-side-rules';
 import { MILESTONES, milestoneOf, type CargoStage, type Milestone } from '../client-cabinet/stages';
 
 /**
@@ -243,7 +244,7 @@ export interface ReceivedSummary {
 export function receivedText(
   summary: ReceivedSummary,
   locale?: string | null,
-  opts: { ask?: 'basic' | 'full' } = {},
+  opts: { ask?: 'basic' | 'full'; side?: ClientSide | null } = {},
 ): string {
   const t = clientLabels(locale);
   const step = milestoneOf(summary.stage);
@@ -257,6 +258,7 @@ export function receivedText(
       !fresh ? restOfRung(summary.stage, step, t) : step === 0 ? h(t.pushNextReceived) : '',
       summary.receiptNumber ? `${h(t.pushReceiptNo)}: ${code(h(summary.receiptNumber))}` : '',
     ],
+    opts.side ? sideLines(opts.side, locale) : null,
     // The client's own ✅ / ❌ (0144): the question is the LAST line, right
     // above its buttons, and it names what is being confirmed. `full` (0146,
     // the owner's «og'irlik va hajmga urg'u berilsin»): the kilos and cubic
@@ -264,6 +266,32 @@ export function receivedText(
     // `basic`: they are not, and the 0144 words say so by naming only the
     // name and the count.
     opts.ask === 'full' ? [b(h(t.confirmAskLineFull))] : opts.ask === 'basic' ? [h(t.confirmAskLine)] : null,
+  );
+}
+
+/** Who clears customs and where the invoice is (0183) — what the client may know: never the tax refund, a paper, a code or who is late. */
+export function sideLines(side: ClientSide, locale?: string | null): string[] {
+  const t = clientLabels(locale);
+  const customs =
+    side.customs === 'ours' ? t.sideCustomsOurs
+    : side.customs === 'client' ? t.sideCustomsYours
+    : side.said === 'ours' ? t.sideSaidOurs
+    : side.said === 'client' ? t.sideSaidYours
+    : null;
+  const invoice = { given: t.sideInvGiven, checking: t.sideInvChecking, missing: t.sideInvMissing }[side.invoice];
+  return [customs ? h(customs) : b(h(t.sideCustomsAsk)), ...(wantsInvoice(side) ? [h(invoice)] : [])];
+}
+
+/** «Invoysingiz kerak»: after a day, after three, and when the file was not one. */
+export function invoiceReminderText(
+  input: { clientCode: string; receiptNumber: string | null; warehouseName: string; receivedAt: Date | null; goods: string; kind: 'first' | 'third' | 'again' },
+  locale?: string | null,
+): string {
+  const t = clientLabels(locale);
+  return joinBlocks(
+    [b(h(t.invRemindTitle)), headerLine(input.clientCode, input.warehouseName, input.receivedAt)],
+    [`📦 ${h(input.goods)}`, input.receiptNumber ? `${h(t.pushReceiptNo)}: ${code(h(input.receiptNumber))}` : ''],
+    [h({ first: t.invRemind1, third: t.invRemind3, again: t.invRemindAgain }[input.kind])],
   );
 }
 

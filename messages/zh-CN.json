@@ -759,6 +759,7 @@
       "tnved_ai_daily_limit": "「报关」页的 🤖 按钮每天可调用 AI 的次数——全公司合计（0 表示关闭）",
       "tarkib_ai_daily_limit": "“🤖 从文件填写”每天可让 AI 读取文件多少次 — 全公司合计；PDF、照片和 Excel 每次读取都算一次（0 — 关闭）",
       "cabinet_map_3d": "客户端小程序是否显示实时 3D 地图和 3D 纸箱（关闭后客户看到原来的普通地图）",
+      "client_prixod_side": "是否向客户显示由谁清关、发票是否已收到（「货物已入库」消息和客户页面）。客户的回答不会改动入库单，由销售或信息员确认",
       "client_confirm_on_receipt": "发给客户的「货物已入库」消息下是否显示 ✅ / ❌ 按钮（关闭后消息照旧发送；卡片上的「询问客户」仍可使用）",
       "client_reask_on_reweigh": "货物重新称重（重量、体积或箱数变化）导致客户手中的确认问题过期时，是否自动重新发送问题（最后一次修改后 10 分钟；关闭后，卡片上的「询问客户」仍可使用）",
       "client_ready_amount": "货物可提时是否同时告知客户应付金额——写在「货物已到达」消息中；如价格稍后录入，则单独发送一条消息（每车一次，不催款；货物未定价时不提金额）",
@@ -1018,6 +1019,8 @@
       "invoiceDraft": "已编辑的发票",
       "askGoods": "货物内容",
       "askCustoms": "清关",
+      "askClientSays": "客户的回答",
+      "clientInvoiceOffer": "客户发来的发票",
       "askTax": "退税答复",
       "askSpecial": "需许可货物",
       "askReturned": "报关退回",
@@ -9070,6 +9073,13 @@
     }
   },
   "savollar": {
+    "clientSaidOurs": "客户选择了「由我们清关」。",
+    "clientSaidClient": "客户选择了「自己清关」。",
+    "clientConfirm": "确认",
+    "clientSent": "客户发来了发票：",
+    "offerYes": "是发票，接收",
+    "offerNo": "不是发票",
+    "noChat": "客户未连接机器人：收不到这些问题，请打电话询问。",
     "title": "到货问题",
     "hint": "仍在中国的每票货：现在轮到谁处理、还缺什么。",
     "search": "客户代码、到货单、货物或员工",
@@ -9095,7 +9105,8 @@
       "fix": "报关退回",
       "papers": "{n} 份文件",
       "invoice": "客户发票",
-      "refund": "退税文件"
+      "refund": "退税文件",
+      "objection": "客户说有误，需重新称重"
     },
     "whoSeller": "{name}（销售）",
     "whoClerk": "{name}（信息员）",

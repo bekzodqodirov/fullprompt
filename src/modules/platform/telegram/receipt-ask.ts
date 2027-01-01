@@ -7,9 +7,9 @@ export const RECEIPT_ASK_BUTTON = '📝 Savollarga javob';
 /**
  * o open · g goods · cu / cc customs ours / the client · ty / tn tax refund yes / no · s0 none of the special goods ·
  * sb sl sp sr battery, liquid, powder, brand · xb xl xp xr the same, taken back. Each says the END state, never «turn it
- * over»: a press delivered twice after a restart changes nothing.
+ * over»: a press delivered twice after a restart changes nothing. ia / ix (0183): the file the client sent is his invoice / is not.
  */
-export const ASK_OPS = ['o', 'g', 'cu', 'cc', 'ty', 'tn', 's0', 'sb', 'sl', 'sp', 'sr', 'xb', 'xl', 'xp', 'xr'] as const;
+export const ASK_OPS = ['o', 'g', 'cu', 'cc', 'ty', 'tn', 's0', 'sb', 'sl', 'sp', 'sr', 'xb', 'xl', 'xp', 'xr', 'ia', 'ix'] as const;
 export type AskOp = (typeof ASK_OPS)[number];
 
 export interface AskView {

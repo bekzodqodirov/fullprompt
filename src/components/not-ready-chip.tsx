@@ -18,6 +18,7 @@ export function NotReadyChip({ owes }: { owes?: readonly OwesStep[] }) {
     papers: (n) => t('short.papers', { n }),
     invoice: () => t('short.invoice'),
     refund: () => t('short.refund'),
+    objection: () => t('short.objection'),
   };
   return (
     <span className="block whitespace-normal font-sans text-2xs font-semibold text-warn" data-testid="not-ready">

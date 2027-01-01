@@ -40,12 +40,14 @@ export interface WorkFacts {
   noInvoice: boolean;
   /** It is a tax refund whose papers are not ready for the border (`trackAllows`). */
   refundWaits: boolean;
+  /** The client said «xato» about what he was shown, and nobody has settled it. */
+  objection: boolean;
 }
 
 /** Who owes it. */
 export type Owner = 'ask' | 'ved' | 'logist';
 export type Turn = Owner | 'done';
-export type Step = Question | 'fix' | 'tarkib' | 'code' | 'papers' | 'invoice' | 'refund';
+export type Step = Question | 'fix' | 'tarkib' | 'code' | 'papers' | 'invoice' | 'refund' | 'objection';
 export interface Owed {
   owner: Owner;
   step: Step;
@@ -76,6 +78,7 @@ export function owedOn(facts: WorkFacts): Owed[] {
     if (facts.openPapers > 0) out.push({ owner: 'ved', step: 'papers' });
   }
   if (facts.noInvoice) out.push({ owner: 'ask', step: 'invoice' });
+  if (facts.objection) out.push({ owner: 'logist', step: 'objection' });
   if (facts.refundWaits) out.push({ owner: 'logist', step: 'refund' });
   return out;
 }

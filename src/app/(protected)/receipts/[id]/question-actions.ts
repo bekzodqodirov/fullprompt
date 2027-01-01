@@ -10,6 +10,7 @@ import { db } from '@/modules/platform/db/client';
 import { receipts } from '@/modules/platform/db/schema';
 import { mayReadReceipt } from '@/modules/wms/receipts/read-door';
 import { SPECIAL_KINDS } from '@/modules/wms/receipts/question-rules';
+import { settleInvoiceOffer } from '@/modules/wms/receipts/client-side';
 import { answerQuestions, QuestionError, sendBack, type QuestionCtx, type QuestionRefusal } from '@/modules/wms/receipts/questions';
 
 /** The prixod card's four questions (0180) — awaited from the cell, every refusal a CODE; the door is the writer's. */
@@ -55,4 +56,10 @@ export async function answerQuestionsAction(receiptId: unknown, patch: unknown):
 export async function sendBackAction(receiptId: unknown, reason: unknown): Promise<QuestionActionResult> {
   if (typeof reason !== 'string') return { ok: false, error: 'validation' };
   return press(receiptId, (id, ctx) => sendBack(id, reason, ctx));
+}
+
+/** The file the client sent is his invoice / is not (0183). */
+export async function settleOfferAction(receiptId: unknown, accept: unknown): Promise<QuestionActionResult> {
+  if (typeof accept !== 'boolean') return { ok: false, error: 'validation' };
+  return press(receiptId, (id, ctx) => settleInvoiceOffer(id, accept, ctx));
 }

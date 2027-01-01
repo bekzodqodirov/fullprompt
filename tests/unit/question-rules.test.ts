@@ -5,7 +5,7 @@ import { askerOf, daysLate, owedOn, shareOut, turnOf, unasked, vedToday, type An
 const none: Answers = { goods: null, customs: null, tax: null, special: null };
 const all: Answers = { goods: 'Krossovka 200 juft', customs: 'ours', tax: 'no', special: [] };
 const facts = (answers: Answers, more: Partial<Omit<WorkFacts, 'answers' | 'lots'>> = {}): WorkFacts => ({
-  answers, returned: false, lots: 2, noTarkib: 2, noCode: 0, openPapers: 0, noInvoice: false, refundWaits: false, ...more,
+  answers, returned: false, lots: 2, noTarkib: 2, noCode: 0, openPapers: 0, noInvoice: false, refundWaits: false, objection: false, ...more,
 });
 
 describe('the turn', () => {

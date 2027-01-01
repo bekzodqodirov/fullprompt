@@ -4743,6 +4743,23 @@ export const receiptTaxRefund = pgTable('receipt_tax_refund', {
 });
 
 /**
+ * What the CLIENT said about a prixod in Telegram or the cabinet (0183): a proposal, settled when a colleague answers
+ * the question itself. One writer, wms/receipts/client-side.ts; read behind its own probe.
+ */
+export const receiptClientSays = pgTable('receipt_client_says', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id')
+    .notNull()
+    .references(() => clients.id, { onDelete: 'cascade' }),
+  customs: text('customs').$type<'ours' | 'client'>().notNull(),
+  chatId: bigint('chat_id', { mode: 'bigint' }).notNull(),
+  saidAt: timestamp('said_at', { withTimezone: true }).notNull().defaultNow(),
+  settledAt: timestamp('settled_at', { withTimezone: true }),
+});
+
+/**
  * «Prixod savollari» (0180, docs/PRIXOD-TARTIBI.md) — what was answered, minus the two answers that already have a table
  * (`receipt_tax_refund`, `receipt_client_invoice`). SIDE table (#1381), read behind `questionsReady()`; one writer,
  * wms/receipts/questions.ts.

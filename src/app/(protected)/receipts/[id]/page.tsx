@@ -115,6 +115,8 @@ import { clientInvoiceCard, type InvoiceHome } from '@/modules/wms/receipts/clie
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { goodsPair } from '@/modules/platform/text/goods-pair';
+import { clientSideOn, clientSides } from '@/modules/wms/receipts/client-side';
+import { CLIENT_INVOICE_OFFER_TYPE } from '@/modules/wms/receipts/client-side-rules';
 import { mayAnswerPapers, maySendBack, questionRows } from '@/modules/wms/receipts/questions';
 import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
 import { receiptPapersReady } from '@/modules/wms/docrules/receipt';
@@ -721,6 +723,16 @@ export default async function ReceiptDetailPage({
   // file). null = a server one migration behind, or a prixod the door does not open for this reader: the ties are
   // then exactly yesterday's.
   const question = showTaxRefundRow ? ((await questionRows({ receiptIds: [id], now: new Date() }))[0] ?? null) : null;
+  // What the client said or sent himself (0183); an unread answer never costs the card.
+  const clientSide = question && client && (await clientSideOn()) ? ((await clientSides([id])).get(id) ?? null) : null;
+  const clientFiles =
+    clientSide && clientSide.offers > 0
+      ? await db
+          .select({ id: attachments.id, name: attachments.fileName })
+          .from(attachments)
+          .where(and(eq(attachments.entityType, CLIENT_INVOICE_OFFER_TYPE), eq(attachments.entityId, id)))
+          .orderBy(attachments.createdAt)
+      : [];
   const papersOn = question !== null && (await receiptPapersReady());
   const tsv = await getTranslations('savollar');
   const askPhones =
@@ -946,6 +958,13 @@ export default async function ReceiptDetailPage({
           taxLeaving={taxRefunded ? trLeaving : []}
           tiedInvoices={
             invoiceCard?.home && invoiceCard.home.id === id ? invoiceCard.home.prixods.filter((p) => p.id !== id).length : 0
+          }
+          client={
+            clientSide && {
+              said: clientSide.said,
+              files: clientFiles,
+              noChat: !clientSide.linked && clientSide.open && question.owed.some((one) => one.owner === 'ask'),
+            }
           }
         />
       )}

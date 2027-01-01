@@ -980,6 +980,20 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   }
   // The questions' own messages (0182): one prixod, or the morning's list with a button for each.
   if (type === 'ReceiptQuestions') {
+    // The client's own answer (0183): one press confirms it.
+    if (typeof payload.receiptId === 'string' && UUID.test(payload.receiptId)) {
+      const id = payload.receiptId.toLowerCase();
+      const all = { text: RECEIPT_ASK_BUTTON, callback_data: `pq:o:${id}` };
+      if (payload.clientSaid === 'ours' || payload.clientSaid === 'client') {
+        return [[{ text: '✅ Tasdiqlash', callback_data: `pq:${payload.clientSaid === 'ours' ? 'cu' : 'cc'}:${id}` }], [all]];
+      }
+      if (payload.invoiceOffer === true) {
+        return [
+          [{ text: '✅ Invoys, qabul', callback_data: `pq:ia:${id}` }, { text: '❌ Invoys emas', callback_data: `pq:ix:${id}` }],
+          [all],
+        ];
+      }
+    }
     if (payload.ask === true && typeof payload.receiptId === 'string' && UUID.test(payload.receiptId)) {
       return [[{ text: RECEIPT_ASK_BUTTON, callback_data: `pq:o:${payload.receiptId.toLowerCase()}` }]];
     }

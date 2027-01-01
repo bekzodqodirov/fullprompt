@@ -32,6 +32,7 @@ import {
 import { chatLocaleFor, setChatLocale } from './cabinet-locale';
 import { h } from './format';
 import { cabinetInlineKeyboard, clientPushKeyboard, setCabinetMenuButton } from './menu-button';
+import { clientInvoiceFile, clientSidePress } from './client-side-door';
 import { isConfirmButton, parseConfirmCallback } from './confirm-callback';
 import { adVisitFor, clearAdVisit } from './ad-intake';
 import { editMarkup, editText, quietHour, sendAlbum, sendPhoto, sendText, sendTextBriefRetry, type ChatId } from './send';
@@ -1240,6 +1241,13 @@ export function registerClientCabinet(bot: Bot): void {
         const answer = await answerClientAsk({ chatId: BigInt(chatId), ...press });
         outcome = answer.outcome === 'recorded' ? answer.verdict : answer.outcome;
         full = answer.outcome === 'recorded' && answer.scope === 'full';
+        // «Xato bor» on a question that asked about the weight: the keepers weigh it again (0183).
+        if (answer.outcome === 'recorded' && answer.verdict === 'no' && full) {
+          const { facts } = answer;
+          dispatch('reweigh', chatId, async () =>
+            (await import('../../wms/receipts/client-side')).askKeepersToReweigh(facts.receiptId, `${facts.clientCode} · prixod ${facts.receiptNumber}`),
+          );
+        }
         if (answer.outcome === 'recorded') about = { clientId: answer.facts.clientId, receiptId: answer.facts.receiptId };
         else if (answer.outcome === 'stale') about = { clientId: answer.clientId, receiptId: press.receiptId };
       }
@@ -1313,6 +1321,9 @@ export function registerClientCabinet(bot: Bot): void {
     });
   });
 
+  /** `yq:` — who clears customs, and «send the invoice» (0183): client-side-door.ts. On the prefix, so an old button is answered. */
+  bot.callbackQuery(/^yq:/, (ctx) => clientSidePress(ctx, ctx.chat?.id ?? ctx.callbackQuery.from.id, ctx.callbackQuery.data));
+
   /*
    * LAST: a customer's own words (judge CX-1). Every handler above has had its
    * chance — the labels, the language, the photos — and whatever a linked
@@ -1371,6 +1382,8 @@ export function registerClientCabinet(bot: Bot): void {
     async (ctx, next) => {
       if (ctx.chat.type !== 'private') return next();
       const chatId = ctx.chat.id;
+      // The invoice he was asked for (0183) — a chat that is also staff never armed one.
+      if (await clientInvoiceFile(ctx as never, chatId)) return;
       const album = ctx.message.media_group_id ?? null;
       const msg = ctx.message;
       const venue = msg.venue ? [msg.venue.title, msg.venue.address].filter(Boolean).join(', ') : null;

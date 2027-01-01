@@ -759,6 +759,7 @@
       "tnved_ai_daily_limit": "How many times a day the 🤖 button on the Customs tab may ask the AI — the whole company together (0 — switched off)",
       "tarkib_ai_daily_limit": "How many times a day «🤖 Fill from file» may have the AI read a document — for the whole company; a PDF, a photo and a spreadsheet each count as one reading (0 — off)",
       "cabinet_map_3d": "Whether the client cabinet shows the live 3D map and 3D boxes (off: clients see the plain map as before)",
+      "client_prixod_side": "Show the client who clears customs and whether the invoice is here: in the «cargo received» message and the cabinet. The answer never changes the prixod; the seller or the info clerk confirms it",
       "client_confirm_on_receipt": "Whether the customer's «your cargo was received» message carries the ✅ / ❌ buttons (off: the message goes out as before; «Ask the client» on the card still works)",
       "client_reask_on_reweigh": "When cargo is re-weighed (its weight, volume or box count changes) and the question the client holds is out of date — send the client a new question by itself (10 minutes after the last correction; off: «Ask the client» on the card still works)",
       "client_ready_amount": "When cargo is ready, also tell the client what they owe — in the «Your cargo has arrived» message, or in one message of its own when the price was entered later (once per truck, no reminders; nothing is said while the cargo has no price)",
@@ -1018,6 +1019,8 @@
       "invoiceDraft": "Edited invoice",
       "askGoods": "What is inside",
       "askCustoms": "Customs",
+      "askClientSays": "The client's answer",
+      "clientInvoiceOffer": "Invoice from the client",
       "askTax": "Tax refund answer",
       "askSpecial": "Goods needing a permit",
       "askReturned": "Sent back by VED",
@@ -9070,6 +9073,13 @@
     }
   },
   "savollar": {
+    "clientSaidOurs": "The client chose turnkey.",
+    "clientSaidClient": "The client chose to clear customs on their own.",
+    "clientConfirm": "Confirm",
+    "clientSent": "The client sent an invoice:",
+    "offerYes": "It is the invoice, take it",
+    "offerNo": "Not an invoice",
+    "noChat": "The client is not in the bot: these questions do not reach them, ask by phone.",
     "title": "Cargo questions",
     "hint": "Every receipt still in China: whose turn it is and what is missing.",
     "search": "Code, receipt, goods or person",
@@ -9095,7 +9105,8 @@
       "fix": "sent back by VED",
       "papers": "{n} papers",
       "invoice": "client’s invoice",
-      "refund": "tax refund papers"
+      "refund": "tax refund papers",
+      "objection": "the client said something is wrong, weigh again"
     },
     "whoSeller": "{name} (seller)",
     "whoClerk": "{name} (info clerk)",

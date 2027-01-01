@@ -61,6 +61,14 @@ export async function askPress(ctx: PressCtx, chatId: bigint, op: AskOp, receipt
     armWait<GoodsWait>(chatId, KIND, { receiptId, promptId: prompt.message_id }, GOODS_TTL_MS, prompt.date);
     return;
   }
+  if (op === 'ia' || op === 'ix') {
+    const { settleAskInvoice } = await import('../../wms/receipts/ask-bot');
+    const done = await settleAskInvoice(actor, receiptId, op === 'ia');
+    await answerPress(ctx, done.ok ? (op === 'ia' ? '✅ Invoys qabul qilindi' : 'Mijozdan qayta so‘raladi') : askRefused(done.error));
+    // The message keeps its words; the questions card comes under it.
+    if (done.ok) await ctx.reply(...sent(done.view));
+    return;
+  }
   const out = await writeAskAnswer(actor, receiptId, (now) => {
     const special = specialOf(op);
     if (special) {

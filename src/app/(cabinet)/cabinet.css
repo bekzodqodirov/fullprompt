@@ -1299,3 +1299,15 @@
     animation: none;
   }
 }
+
+/* A prixod still in China (0183): is the weight right, who clears customs, the invoice. */
+.cab-prixod-lots { list-style: none; margin: 4px 0 0; padding: 0; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.cab-prixod-lots li + li { margin-top: 4px; }
+.cab-prixod-good { display: block; color: var(--muted); font-size: 0.82rem; }
+.cab-prixod-ask p { margin: 10px 0 0; font-weight: 700; }
+.cab-prixod-line { margin: 10px 0 0; font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.cab-prixod-line[data-bad='true'] { font-weight: 700; }
+.cab-prixod-row { display: flex; gap: 8px; }
+.cab-prixod-row .cab-btn { flex: 1 1 0; min-width: 0; margin-top: 8px; padding: 11px 8px; }
+.cab-btn-plain { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.cab-btn:disabled { opacity: 0.6; }

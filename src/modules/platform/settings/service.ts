@@ -141,6 +141,8 @@ export const SETTING_DEFAULTS = {
    * and «Mijozdan so'rash» on the prixod card still asks on a person's press.
    */
   client_confirm_on_receipt: true,
+  // The client sees who clears customs and whether his invoice is here, and answers both (0183, docs/PRIXOD-TARTIBI.md part 4).
+  client_prixod_side: true,
   /**
    * The customer cabinet's live 3D map and 3D cartons (the owner, 2026-12-30: «cabinet yoqdi shuni qoshsak
    * boladi»). Off puts every phone back on the flat map without a deploy.

@@ -26,7 +26,7 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
    on a phone.
 3. **From the bot** — built, at the end: the questions in the seller's «Prixod keldi» message, reminders, day two → the malumotchi, day three →
    the owner.
-4. **The client's side**: pod klyuch or himself, the invoice given or needed, the check in the cabinet.
+4. **The client's side** — built, at the end: pod klyuch or himself, the invoice given or needed, the check in the cabinet.
 5. **The day**: each person's morning list, the owner's evening table.
 6. **The stop**: unready cargo stays off a plan leaving China, the logist's rights change, a stand-in for the logist. Switched
    on by the owner after two weeks of warnings.
@@ -68,3 +68,14 @@ with the live figures, is the document https://claude.ai/artifact/KBwbJdNsKsPD61
   holder.
 - Stated: a person whose Telegram is not linked hears nothing (the admins' «Prixod keldi» copy says so); the client's invoice file is still
   put on the card.
+
+## Part 4 as built (0183)
+
+- One reader `clientSides` (`receipts/client-side.ts`) for the push, the cabinet and the card; the choices are pure (`client-side-rules.ts`). Switch:
+  setting `client_prixod_side`, on.
+- **Customs**: `yq:o` / `yq:c` under «yukingiz qabul qilindi», or the cabinet → `receipt_client_says` → the asker's message with «✅ Tasdiqlash», which is
+  the questions' own button. He may change his mind until a colleague answers.
+- **The invoice**: «📄 Invoysni yuborish» opens half an hour in which his files are the invoice; the cabinet has an upload. Each file is an offer;
+  «Invoys, qabul» moves it to `client_invoice` and marks customs his, «Invoys emas» removes it and asks again.
+- **The check**: the same question and tag as the bot's (`cabinetPrixods`). «Xato bor» tells the keepers and stands on the prixod as `objection`.
+- Stated: a client whose chat is also a staff chat uploads in the cabinet; one with no chat is asked by phone, and the card says so.

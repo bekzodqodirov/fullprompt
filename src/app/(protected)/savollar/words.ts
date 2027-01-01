@@ -22,6 +22,7 @@ export function turnFaces(row: QuestionRow, t: T): TurnFace[] {
     papers: t('short.papers', { n: row.papers.filter((item) => item.open).length }),
     invoice: t('short.invoice'),
     refund: t('short.refund'),
+    objection: t('short.objection'),
   };
   const who: Record<Owner, string> = {
     ask: row.askerId ? t('whoSeller', { name: row.askerName ?? '' }) : row.clerks.length > 0 ? t('whoClerk', { name: row.clerks.join(', ') }) : t('whoClerkNobody'),

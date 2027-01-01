@@ -6,6 +6,7 @@ import { getStorage } from '@/modules/platform/files/storage';
 import { logger } from '@/modules/platform/logger';
 import { visibleLength } from '@/modules/platform/telegram/format';
 import { MAX_CAPTION_CHARS, MAX_TELEGRAM_PHOTO_BYTES } from '@/modules/platform/telegram/limits';
+import type { PushSide } from '@/modules/platform/telegram/menu-button';
 import { sendPhoto, sendText, type PhotoMessage, type SendResult } from '@/modules/platform/telegram/send';
 
 /**
@@ -54,6 +55,8 @@ export interface PreparedPush {
      * rule says no to.
      */
     confirm?: { receiptId: string; tag: string } | null;
+    /** Who clears customs, and the invoice (0183) — the rows under the message. */
+    side?: PushSide | null;
   } | null;
   photo: PhotoRef | null;
   /**

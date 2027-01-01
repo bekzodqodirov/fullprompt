@@ -1282,6 +1282,13 @@
       "when": 1785190000161,
       "tag": "0182_prixod_ask",
       "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1785190000162,
+      "tag": "0183_client_side",
+      "breakpoints": true
     }
   ]
 }

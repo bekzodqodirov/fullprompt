@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 2027-01-01 — Mijoz ham ko'radi va javob beradi (4-bo'lak)
+
+So'rovingiz: «bu malumotlar ham klientda korinib tursin pod klyuch? Yokida rastamojka ozingizda invoce berilgan yokida bering? Ogohlantirish. Va
+malumotni tekshirib oling kilo kub larni». Migratsiya bor: 0183. Yukni to'xtatmaydi.
+
+- **«Yukingiz qabul qilindi» xabarida va kabinetda**: rastamojkani kim qilishi va invoys bor-yo'qligi. Hali noma'lum bo'lsa, mijoz «Pod klyuch» yoki
+  «O'zim qilaman»ni bosadi.
+- **Invoys**: «O'zim qilaman» degan mijozdan darrov so'raladi, faylni botga yoki kabinetga yuboradi. Kelmasa, bir kundan va uch kundan keyin eslatiladi,
+  faqat kunduzi.
+- **Mijozning javobi prixodni o'zi o'zgartirmaydi**: sotuvchiga (yoki malumotchiga) xabar boradi, bitta tugma bilan tasdiqlaydi. Yuborilgan fayl ham «Invoys,
+  qabul» bosilgandan keyin invoys bo'ladi; «Invoys emas» bosilsa, mijozdan qayta so'raladi.
+- **Kilo va kub**: tekshirish tugmalari kabinetda ham bor. «Xato bor» desa, skladchiga «qayta torting» xabari boradi va prixod hal bo'lguncha «Tayyor»
+  bo'lmaydi.
+- **Mijozga ko'rinmaydi**: tax refund, guruh va agent, litsenziya ishlari, TNVED kodi, kim kechikkani.
+- Mijoz botda bo'lmasa, prixod kartasida «mijoz botda yo'q, telefonda so'rang» deb turadi.
+
+O'chirish kerak bo'lsa: Sozlamalar, `client_prixod_side`.
+
 ## 2027-01-01 — Savollar Telegramda (3-bo'lak)
 
 Savolingiz: «sotuvchi prixodni qanday toldiradi telegram botdanmi». Migratsiya bor: 0182. Yukni to'xtatmaydi.

@@ -5,6 +5,7 @@ import { isUuidShaped } from '../../platform/audit/fields';
 import type { ScopedActor } from '../../platform/rbac/scope';
 import type { AskView } from '../../platform/telegram/receipt-ask';
 import { receiptRefileFacts } from '../deals/service';
+import { settleInvoiceOffer } from './client-side';
 import { SPECIAL_KINDS, type SpecialKind } from './question-rules';
 import { answerQuestions, QuestionError, questionRows, type QuestionRefusal, type QuestionRow } from './questions';
 import { mayReadReceipt } from './read-door';
@@ -66,6 +67,19 @@ export async function writeAskAnswer(
       { ...patch, special: patch.special && patch.special.filter((kind): kind is SpecialKind => (SPECIAL_KINDS as readonly string[]).includes(kind)) },
       { actor },
     );
+  } catch (err) {
+    if (err instanceof QuestionError) return { ok: false, error: err.code };
+    throw err;
+  }
+  return askCard(actor, receiptId);
+}
+
+/** «✅ Invoys» / «❌ Invoys emas» under the file the client sent (0183). */
+export async function settleAskInvoice(actor: AskActor, receiptId: string, accept: boolean): Promise<Out> {
+  const row = await rowFor(actor, receiptId);
+  if (typeof row === 'string') return { ok: false, error: row };
+  try {
+    await settleInvoiceOffer(receiptId, accept, { actor });
   } catch (err) {
     if (err instanceof QuestionError) return { ok: false, error: err.code };
     throw err;

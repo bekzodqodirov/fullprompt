@@ -17,7 +17,10 @@ import { setClientInvoice } from './client-invoice';
 import { clientInvoiceReady, clientInvoiceRefsReady } from './client-invoice-ready';
 import { invoiceHomeSql } from './client-invoice-sql';
 import { CLIENT_INVOICE_TYPE } from './client-invoice-words';
+import { clientSideReady } from './client-side-ready';
 import { vedsToday } from './client-ved';
+import { clientConfirmsReady } from './lot-check-ready';
+import { clientDisputeSql, lotCheckStateSql, lotClientJoinSql, lotClientOnSql, lotTarkibJoinSql, lotTarkibOnSql } from './lot-check-sql';
 import { lotGoodsShownSql } from './lot-name';
 import {
   askerOf,
@@ -84,6 +87,11 @@ async function factsOf(receiptId: string): Promise<TaxRefundFacts> {
   return { ...read.facts, status: read.status, voided: read.voided };
 }
 
+/** The door of every answer, asked alone — the client's file is taken or returned through it (client-side.ts). */
+export async function assertMayAnswer(receiptId: string, ctx: QuestionCtx): Promise<void> {
+  if (!mayMarkTaxRefund(ctx.actor, await factsOf(receiptId))) throw new QuestionError('not_allowed');
+}
+
 /**
  * Answers one or more questions, and — with an empty patch — says «tuzatdim»
  * to the VED who sent it back: any write by the asking side takes the return
@@ -104,6 +112,7 @@ export async function answerQuestions(receiptId: string, patch: AnswerPatch, ctx
     throw err;
   }
 
+  const clientSays = await clientSideReady();
   const back = await db.transaction(async (tx) => {
     const [row] = (await tx.execute(sql`
       SELECT status, voided_at IS NOT NULL AS voided, warehouse_id::text AS warehouse_id
@@ -131,6 +140,10 @@ export async function answerQuestions(receiptId: string, patch: AnswerPatch, ctx
       .set({ ...next, returnedAt: null, returnedBy: null, returnReason: null, updatedAt: new Date(), updatedBy: ctx.actor.id })
       .where(sql`${receiptQuestions.receiptId} = ${receiptId}::uuid`);
     await stampComplete(tx, receiptId, ctx.actor.id);
+    // A colleague has answered who clears customs: what the client said about it is settled (0183).
+    if (patch.customs !== undefined && clientSays) {
+      await tx.execute(sql`UPDATE receipt_client_says SET settled_at = now() WHERE receipt_id = ${receiptId}::uuid AND settled_at IS NULL`);
+    }
 
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
@@ -401,6 +414,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       clientClears: r.by_client,
     })),
   );
+  const objections = await objectionsOn([...rows].map((r) => r.receipt_id), exec);
   const today = tashkentDay(input.now);
   return [...rows].map((row) => {
     const answers: Answers = {
@@ -419,6 +433,7 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       noCode: row.no_code,
       openPapers: open.length,
       noInvoice: answers.customs === 'client' && !row.has_invoice,
+      objection: objections.has(row.receipt_id),
       refundWaits: tracks && row.tax_yes && !trackAllows(isTrackStage(row.refund) ? row.refund : 'none', 'papers'),
     };
     const owed = owedOn(facts);
@@ -464,6 +479,22 @@ export async function questionRows(input: { receiptIds?: readonly string[]; now:
       late: turn === 'done' || turn === 'logist' ? 0 : onlyPapers(owed) ? paperLate(open, daysLate(since, input.now), today) : daysLate(since, input.now),
     };
   });
+}
+
+/** Prixods with a lot whose «xato» from the client still stands — the lot card's own sentence (`lotCheckStateSql`, a ❌ nothing vouches past). */
+async function objectionsOn(ids: string[], exec: Db | Tx): Promise<Set<string>> {
+  if (ids.length === 0 || !(await clientConfirmsReady())) return new Set();
+  const refs = { lot: sql`l`, receipt: sql`r`, check: sql`lc` };
+  const rows = (await exec.execute(sql`
+    SELECT DISTINCT l.receipt_id::text AS id
+      FROM receipt_lots l
+      JOIN receipts r ON r.id = l.receipt_id
+      JOIN ${lotClientJoinSql()} ON ${lotClientOnSql(sql`l`)}
+      LEFT JOIN lot_checks lc ON lc.lot_id = l.id
+      LEFT JOIN ${lotTarkibJoinSql()} ON ${lotTarkibOnSql(sql`l`)}
+     WHERE l.receipt_id IN (${uuidList(ids)}) AND ${clientDisputeSql(refs)} AND ${lotCheckStateSql(refs)} = 'none'
+  `)) as unknown as { id: string }[];
+  return new Set([...rows].map((row) => row.id));
 }
 
 const onlyPapers = (owed: Owed[]) => owed[0]?.step === 'papers';

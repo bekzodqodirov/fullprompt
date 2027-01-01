@@ -652,6 +652,37 @@ const DICT = {
     en: 'We could not record your answer just now — please press again in a moment.',
   },
 
+  // --- the client's side of a prixod (0183, docs/PRIXOD-TARTIBI.md part 4) ---
+  sideTitle: { uz: 'Rastamojka va invoys', ru: 'Растаможка и инвойс', en: 'Customs and invoice' },
+  sideCustomsOurs: { uz: '🛃 Rastamojka: pod klyuch, biz qilamiz', ru: '🛃 Растаможка: под ключ, делаем мы', en: '🛃 Customs: turnkey, we clear it' },
+  sideCustomsYours: { uz: '🛃 Rastamojka: o‘zingiz qilasiz', ru: '🛃 Растаможка: делаете вы сами', en: '🛃 Customs: you clear it yourself' },
+  sideCustomsAsk: { uz: '🛃 Rastamojkani kim qiladi? Pastdan tanlang.', ru: '🛃 Кто делает растаможку? Выберите ниже.', en: '🛃 Who clears customs? Choose below.' },
+  sideSaidOurs: { uz: '🛃 Siz «pod klyuch»ni tanladingiz, menejeringiz tasdiqlaydi.', ru: '🛃 Вы выбрали «под ключ», менеджер подтвердит.', en: '🛃 You chose turnkey, your manager will confirm.' },
+  sideSaidYours: { uz: '🛃 Siz rastamojkani o‘zingiz qilishni tanladingiz, menejeringiz tasdiqlaydi.', ru: '🛃 Вы выбрали растаможить самостоятельно, менеджер подтвердит.', en: '🛃 You chose to clear customs yourself, your manager will confirm.' },
+  sideInvGiven: { uz: '📄 Invoysingiz: berilgan ✅', ru: '📄 Ваш инвойс: получен ✅', en: '📄 Your invoice: received ✅' },
+  sideInvChecking: { uz: '📄 Invoysingiz keldi, menejeringiz tekshiryapti.', ru: '📄 Ваш инвойс пришёл, менеджер проверяет.', en: '📄 Your invoice has arrived, your manager is checking it.' },
+  sideInvMissing: { uz: '⚠️ Invoysingiz hali berilmagan. Iltimos, yuboring.', ru: '⚠️ Вашего инвойса ещё нет. Пожалуйста, пришлите.', en: '⚠️ We do not have your invoice yet. Please send it.' },
+  sideOursBtn: { uz: 'Pod klyuch', ru: 'Под ключ', en: 'Turnkey' },
+  sideYoursBtn: { uz: 'O‘zim qilaman', ru: 'Сделаю сам', en: 'I clear it myself' },
+  sideInvoiceBtn: { uz: '📄 Invoysni yuborish', ru: '📄 Отправить инвойс', en: '📄 Send the invoice' },
+  sideThanks: { uz: 'Rahmat! Menejeringiz tasdiqlaydi.', ru: 'Спасибо! Менеджер подтвердит.', en: 'Thank you! Your manager will confirm.' },
+  sideKnown: { uz: 'Bu savolga javob bor. O‘zgartirish kerak bo‘lsa, shu yerga yozing.', ru: 'На этот вопрос уже есть ответ. Если нужно изменить, напишите сюда.', en: 'This question is already answered. To change it, write here.' },
+  sideSendNow: { uz: '📄 Invoysni shu yerga yuboring: fayl yoki aniq surat. Prixod', ru: '📄 Пришлите инвойс сюда: файл или чёткое фото. Приход', en: '📄 Send the invoice here: a file or a clear photo. Receipt' },
+  sideGot: { uz: 'Rahmat! Invoysingiz menejeringizga yetkazildi.', ru: 'Спасибо! Ваш инвойс передан менеджеру.', en: 'Thank you! Your invoice has been passed to your manager.' },
+  sideNotType: { uz: 'Bunday fayl qabul qilinmaydi. PDF, Excel yoki surat yuboring.', ru: 'Такой файл не принимается. Пришлите PDF, Excel или фото.', en: 'This kind of file is not accepted. Send a PDF, Excel or a photo.' },
+  sideTooBig: { uz: 'Fayl juda katta. Kichikrog‘ini yoki suratini yuboring.', ru: 'Файл слишком большой. Пришлите меньший или фото.', en: 'The file is too large. Send a smaller one or a photo.' },
+  sideFailed: { uz: 'Saqlab bo‘lmadi. Birozdan keyin qayta yuboring.', ru: 'Не удалось сохранить. Отправьте ещё раз чуть позже.', en: 'It could not be saved. Please send it again in a moment.' },
+  sideNotNeeded: { uz: 'Pod klyuchda sizning invoysingiz kerak emas.', ru: 'При работе под ключ ваш инвойс не нужен.', en: 'With turnkey your invoice is not needed.' },
+  sideFull: { uz: 'Fayllar yetarli, menejeringiz ko‘rib chiqyapti.', ru: 'Файлов достаточно, менеджер их смотрит.', en: 'That is enough files, your manager is looking at them.' },
+  sideInCabinet: { uz: 'Bu chat xodim chati ham. Invoysni kabinetdan yuklang.', ru: 'Этот чат также служебный. Загрузите инвойс в кабинете.', en: 'This chat is a staff chat too. Upload the invoice in the cabinet.' },
+  sideCheck: { uz: 'Og‘irlik va hajmni tekshiring', ru: 'Проверьте вес и объём', en: 'Check the weight and the volume' },
+  sideCheckedYes: { uz: '✅ Siz to‘g‘ri deb tasdiqladingiz', ru: '✅ Вы подтвердили, что всё верно', en: '✅ You confirmed it is correct' },
+  sideCheckedNo: { uz: '❌ Siz xato bor dedingiz. Qayta tekshiryapmiz.', ru: '❌ Вы сообщили об ошибке. Мы перепроверяем.', en: '❌ You said something is wrong. We are checking it again.' },
+  invRemindTitle: { uz: '📄 Invoysingiz kerak', ru: '📄 Нужен ваш инвойс', en: '📄 We need your invoice' },
+  invRemind1: { uz: 'Yukingiz omborimizda. Rastamojkani o‘zingiz qilasiz, shuning uchun invoysingizni yuboring, iltimos.', ru: 'Ваш груз у нас на складе. Растаможку делаете вы, поэтому, пожалуйста, пришлите ваш инвойс.', en: 'Your cargo is at our warehouse. You clear customs yourself, so please send your invoice.' },
+  invRemind3: { uz: 'Invoysingiz hali kelmadi. Iltimos, bugun yuboring.', ru: 'Вашего инвойса всё ещё нет. Пожалуйста, пришлите сегодня.', en: 'Your invoice has still not arrived. Please send it today.' },
+  invRemindAgain: { uz: 'Yuborgan faylingiz invoysga to‘g‘ri kelmadi. Iltimos, invoysni qayta yuboring.', ru: 'Присланный файл не подошёл как инвойс. Пожалуйста, пришлите инвойс ещё раз.', en: 'The file you sent was not the invoice. Please send the invoice again.' },
+
   // --- the history of handed-over cargo (owner, 2026-09-24: «alohida
   // topshirilgan yuklar ko'rinib tursin … qaysi partiyada kelgan, ichki
   // tashqi sanalari, rasmlari, kim bergan») ---

@@ -156,6 +156,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // VED and «ishda yo'q».
   askGoods: 'askGoods',
   askCustoms: 'askCustoms',
+  askClientSays: 'askClientSays',
+  clientInvoiceOffer: 'clientInvoiceOffer',
   askTax: 'askTax',
   askSpecial: 'askSpecial',
   askReturned: 'askReturned',

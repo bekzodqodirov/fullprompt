@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { SPECIAL_KINDS, type Answers, type Question, type SpecialKind } from '@/modules/wms/receipts/question-rules';
-import { answerQuestionsAction, sendBackAction, type QuestionActionError } from './question-actions';
+import { answerQuestionsAction, sendBackAction, settleOfferAction, type QuestionActionError } from './question-actions';
 
 /**
  * «Mijozdan so'raladi» — the prixod's four questions on its card (0180,
@@ -27,6 +27,7 @@ export function QuestionsPanel({
   phones,
   taxLeaving,
   tiedInvoices,
+  client,
 }: {
   receiptId: string;
   answers: Answers;
@@ -40,6 +41,8 @@ export function QuestionsPanel({
   taxLeaving: string[];
   /** How many other prixods stand on this one's client invoice. */
   tiedInvoices: number;
+  /** What the client himself said or sent, waiting for a colleague (0183); null = nothing of his is read here. */
+  client: { said: 'ours' | 'client' | null; files: { id: string; name: string }[]; noChat: boolean } | null;
 }) {
   const t = useTranslations('savollar');
   const router = useRouter();
@@ -123,6 +126,11 @@ export function QuestionsPanel({
           )}
         </div>
       )}
+      {client?.noChat && (
+        <p className="font-semibold text-warn" data-testid="client-no-chat">
+          📵 {t('noChat')}
+        </p>
+      )}
       {mayAnswer && unasked.length > 0 && phones.length > 0 && (
         <p className="flex flex-wrap gap-x-3 gap-y-1">
           {phones.map((phone) => (
@@ -183,6 +191,41 @@ export function QuestionsPanel({
             })}
             {choice(answers.customs === 'client', t('customsClient'), 'question-customs-client', () => answer({ customs: 'client' }))}
           </div>
+          {client?.said && answers.customs === null && (
+            <div className="flex flex-wrap items-center gap-2" data-testid="client-said">
+              <span>👤 {client.said === 'ours' ? t('clientSaidOurs') : t('clientSaidClient')}</span>
+              {mayAnswer && (
+                <button type="button" className="btn-primary btn-sm" disabled={pending} data-testid="client-said-confirm" onClick={() => answer({ customs: client.said })}>
+                  ✅ {t('clientConfirm')}
+                </button>
+              )}
+            </div>
+          )}
+          {client && client.files.length > 0 && (
+            <div className="space-y-1.5" data-testid="client-offer">
+              <p>
+                📄 {t('clientSent')}{' '}
+                {client.files.map((file, i) => (
+                  <span key={file.id}>
+                    {i > 0 && ', '}
+                    <a href={`/api/attachments/${file.id}`} download className="text-brand-700 underline [overflow-wrap:anywhere]">
+                      {file.name}
+                    </a>
+                  </span>
+                ))}
+              </p>
+              {mayAnswer && (
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn-primary btn-sm" disabled={pending} data-testid="client-offer-yes" onClick={() => send(() => settleOfferAction(receiptId, true))}>
+                    ✅ {t('offerYes')}
+                  </button>
+                  <button type="button" className="btn-secondary btn-sm" disabled={pending} data-testid="client-offer-no" onClick={() => send(() => settleOfferAction(receiptId, false))}>
+                    ❌ {t('offerNo')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {answers.customs === 'client' && (
             <a href="#invoys" className="inline-block text-brand-700 underline">
               📄 {t('invoiceDoor')}

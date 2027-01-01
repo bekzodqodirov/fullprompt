@@ -1,3 +1,4 @@
+import { clientSideCallback } from './client-side-callback';
 import { logger } from '../logger';
 import { clientLabels } from './client-labels';
 import { confirmCallback, type ConfirmAsk } from './confirm-callback';
@@ -107,6 +108,13 @@ export function cabinetLotUrl(appUrl: string | undefined, lotId: string | null |
   return lotId ? `${url}?lot=${encodeURIComponent(lotId)}` : url;
 }
 
+/** What a push asks about customs (0183): his choice, his invoice. */
+export interface PushSide {
+  receiptId: string;
+  choose: boolean;
+  invoice: boolean;
+}
+
 /** What a push carries: the wide «open» button and, below it, the manager door. */
 export interface PushKeyboard {
   inline_keyboard: ({ text: string; web_app: { url: string } } | { text: string; callback_data: string })[][];
@@ -129,13 +137,26 @@ export interface PushKeyboard {
 export function clientPushKeyboard(
   appUrl: string | undefined,
   locale: string | null | undefined,
-  opts: { lotId?: string | null; contact?: boolean; confirm?: ConfirmAsk | null } = {},
+  opts: { lotId?: string | null; contact?: boolean; confirm?: ConfirmAsk | null; side?: PushSide | null } = {},
 ): PushKeyboard | null {
   const t = clientLabels(locale);
   const rows: PushKeyboard['inline_keyboard'] = [];
   const url = cabinetLotUrl(appUrl, opts.lotId);
   if (url) rows.push([{ text: t.openApp, web_app: { url } }]);
   if (opts.contact !== false) rows.push([{ text: t.contactManager, callback_data: 'mg' }]);
+  // Who clears customs, and the invoice (0183): only what is asked of him now.
+  if (opts.side) {
+    const ours = clientSideCallback('o', opts.side.receiptId);
+    const his = clientSideCallback('c', opts.side.receiptId);
+    const send = clientSideCallback('i', opts.side.receiptId);
+    if (opts.side.choose && ours && his) {
+      rows.push([
+        { text: t.sideOursBtn, callback_data: ours },
+        { text: t.sideYoursBtn, callback_data: his },
+      ]);
+    }
+    if (opts.side.invoice && send) rows.push([{ text: t.sideInvoiceBtn, callback_data: send }]);
+  }
   // The client's own ✅ / ❌ (0144) — LAST, so the two rows above stay where
   // every push has always had them. Both buttons or neither: a button whose
   // data would not parse back is not built (a refused button costs the

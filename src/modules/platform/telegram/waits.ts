@@ -46,7 +46,9 @@ export type WaitKind =
   // CASE — the question no longer lives on the reply draft.
   | 'agent_case'
   // «✍️ Ichida nima borini yozish» under a prixod's questions (0182): receipt-ask-door.ts's own.
-  | 'receipt_goods';
+  | 'receipt_goods'
+  // «📄 Invoysni yuborish» pressed by a CLIENT (0183): client-side-door.ts's own.
+  | 'client_invoice';
 
 /** Unix SECONDS, Telegram's unit. */
 export interface WaitEntry<P> {

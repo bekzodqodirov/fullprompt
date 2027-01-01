@@ -107,7 +107,9 @@ async function decide(
     // cargo reads it — both ends of the truck it rides included.
     // …and one invoice covers several prixods (0172): it is read by whoever
     // reads any prixod tied to it, wherever the one holding the file stands.
+    // …and so does a file the client sent as his invoice, before anybody has taken it (0183).
     case 'client_invoice':
+    case 'client_invoice_offer':
     case 'receipt': {
       const tied = attachment.entityType === 'client_invoice' ? await prixodsOnInvoice(attachment.entityId) : [];
       const covered = [attachment.entityId, ...tied];

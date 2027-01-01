@@ -12647,3 +12647,13 @@ back is «not asked»; «none of them» has its own button.
 2202. **The typed goods are a durable wait above the reply door** (`receipt_goods`): the prompt asks for a reply, and a task or AI wait armed later wins.
 2203. **One morning message per person, not per prixod** (`receipt_ask_daily`, 09:20): seller the next day, the malumotchi from a day late, the owner from the
 second, and the owner at once about what nobody else holds.
+2204. **What the client says is a proposal with a home of its own** (0183 `receipt_client_says`, attachments of type `client_invoice_offer`): the prixod's
+facts stay the staff's. The seller confirms through `answerQuestions`, and any staff answer settles what the client said.
+2205. **The identity is the chat and the cargo is in China**: every press, upload and cabinet row re-reads both (`sideOfChat`). One word answers «not
+yours», «gone» and «left China».
+2206. **A file is an invoice when a colleague says so**: until then it counts neither as given nor as missing, so nobody is reminded about a file that is
+being looked at, and no papers are made on a photo of a carton. A client correction turns the old client's file into a plain paper.
+2207. **A reminder is claimed once per kind** (`invoice_1`, `invoice_3`): cargo first seen after three days gets one message, not two; only between 10 and 18
+Tashkent time.
+2208. **«Xato bor» holds the readiness, not the truck** (`owedOn` step `objection`, the lot card's own sentence): the keepers are told to weigh again, the
+logist or the VED closes it. The client's silence holds nothing.
