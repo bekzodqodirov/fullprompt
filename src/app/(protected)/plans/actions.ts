@@ -31,22 +31,26 @@ import { isBusyError } from '@/modules/platform/db/errors';
 import { countryKey } from '@/modules/wms/batches/country-key';
 import { taxRefundOnTruck } from '@/modules/wms/receipts/tax-refund-sweep';
 import { taxRefundCodesText } from '@/modules/wms/receipts/tax-refund-words';
-import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { mayPassTruck, mayPassUnready } from '@/modules/wms/receipts/gate';
 import { TRACK_REASON_MIN } from '@/modules/wms/receipts/tax-refund-track-rules';
 import { z } from 'zod';
 
 export async function submitPlanAction(
   input: unknown,
-): Promise<{ ok: boolean; planId?: string; error?: string; detail?: string }> {
+): Promise<{ ok: boolean; planId?: string; error?: string; detail?: string; canPass?: boolean }> {
   const parsed = submitPlanSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'validation' };
   const actor = await authorize('plans.manage', { warehouseId: parsed.data.originWarehouseId });
   const meta = await requestMeta();
   try {
-    const { plan } = await submitPlan(parsed.data, { actorId: actor.id, ...meta });
+    // Only the owner and an admin send cargo on that is not «Tayyor», and with a reason; anybody else's is no reason.
+    const why = parsed.data.unreadyReason?.trim() ?? '';
+    const { plan } = await submitPlan(parsed.data, { actorId: actor.id, ...meta }, {
+      unreadyReason: mayPassUnready(actor) && why.length >= TRACK_REASON_MIN ? why : undefined,
+    });
     return { ok: true, planId: plan.id };
   } catch (err) {
-    if (err instanceof PlanError) return { ok: false, error: err.code, detail: err.detail };
+    if (err instanceof PlanError) return { ok: false, error: err.code, detail: err.detail, canPass: mayPassUnready(actor) };
     throw err;
   }
 }
@@ -219,7 +223,7 @@ async function taxRefundAskedAgain(
 async function questionsAt(batchId: string, actor: Actor): Promise<DepartQuestions | null> {
   try {
     const questions = await departQuestions(batchId);
-    return questions?.docs ? { ...questions, docs: { ...questions.docs, mayPass: mayOverrideTrackGate(actor) } } : questions;
+    return questions?.docs ? { ...questions, docs: { ...questions.docs, mayPass: await mayPassTruck(actor) } } : questions;
   } catch (err) {
     console.error('[depart] the questions could not be read', err);
     return null;
@@ -251,7 +255,7 @@ export async function departBatchAction(
   /** `depart_questions` (2026-12-26): what must be answered first — or again, when it changed since it was asked. */
   questions?: DepartQuestions;
   /** `tax_refund_not_ready` (0169): the prixods that hold the truck, what they lack, and whether THIS person may pass. */
-  held?: { lots: string[]; need: 'agent' | 'papers'; canPass: boolean };
+  held?: { lots: string[]; need: 'agent' | 'papers' | 'ready'; canPass: boolean };
 }> {
   const batch = await db.query.batches.findFirst({ where: eq(batches.id, batchId) });
   if (!batch) return { ok: false, error: 'batch_not_found' };
@@ -276,18 +280,21 @@ export async function departBatchAction(
   if (askAgain) return { ok: false, error: 'tax_refund_moved', taxRefund: askAgain };
   // His 6a: only a permitted person sends it on, with a typed reason. A reason
   // posted by anybody else is no reason — the service then refuses as before.
-  const canPass = mayOverrideTrackGate(actor);
+  const canPass = await mayPassTruck(actor);
   const reason = typeof opts.taxRefundReason === 'string' ? opts.taxRefundReason.trim().slice(0, 300) : '';
   const taxRefundReason = canPass && reason.length >= TRACK_REASON_MIN ? reason : undefined;
   const meta = await requestMeta();
   try {
-    const result = await departBatch(batchId, { actorId: actor.id, ...meta }, { taxRefundReason, answers: answers ?? undefined });
+    const result = await departBatch(batchId, { actorId: actor.id, ...meta }, { taxRefundReason, unreadyReason: mayPassUnready(actor) ? taxRefundReason : undefined, answers: answers ?? undefined });
     await enqueue(JOB_PROCESS_EVENTS, {});
     // The departed load is the ground truth for batch-cost shares (spec 6.9).
     await enqueue(JOB_RECOMPUTE_COSTS, { batchId });
     revalidatePath(`/batches/${batchId}`);
     return { ok: true, boxCount: result.boxCount };
   } catch (err) {
+    if (err instanceof ScanError && err.code === 'prixod_not_ready') {
+      return { ok: false, error: err.code, held: { lots: err.detail?.lots ?? [], need: 'ready', canPass: mayPassUnready(actor) } };
+    }
     if (err instanceof ScanError && err.code === 'tax_refund_not_ready') {
       return {
         ok: false,

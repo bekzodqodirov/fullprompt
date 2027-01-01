@@ -59,6 +59,8 @@ test('the print button opens a sheet that asks the phone to print', async ({ pag
 
   // One sticker per box, each carrying its own scannable code.
   const labels = page.getByTestId('label');
+  // The address changes before the sheet is drawn: `count()` does not wait, and on a slow runner it read an empty page.
+  await expect(labels.first()).toBeVisible();
   const count = await labels.count();
   expect(count).toBeGreaterThan(0);
   const codes = await labels.evaluateAll((nodes) =>

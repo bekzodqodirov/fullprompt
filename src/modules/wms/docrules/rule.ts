@@ -31,6 +31,8 @@ export const DOC_KINDS = {
   X_TECH: { dir: 'cn_export', info: true },
   X_CITES: { dir: 'cn_export', info: true },
   X_REL: { dir: 'cn_export', info: true },
+  // No code asks for it: a brand is on the goods, not in the TNVED. Asked where the client said «mashhur brend».
+  X_BRAND: { dir: 'cn_export' },
   BAN: { dir: 'uz_import', ban: true },
   DRON: { dir: 'uz_import', ban: true },
   PIRO: { dir: 'uz_import', ban: true },
@@ -181,6 +183,17 @@ export const banNeedsPass = (kind: DocKind, level: DocLevel, state: 'ready' | 'n
 
 /** A level a person must answer before the truck leaves. */
 export const isAsked = (level: DocLevel) => level === 'ban' || level === 'need' || level === 'maybe';
+
+/**
+ * What the client's own words ask for, whatever the code says (0181): a toy with a battery in it stands under a toy's
+ * code, and no rule about batteries touches that code.
+ */
+export const SPECIAL_DOCS: Record<'battery' | 'liquid' | 'powder' | 'brand', DocKind> = {
+  battery: 'X_BATT',
+  liquid: 'X_DG',
+  powder: 'X_DG',
+  brand: 'X_BRAND',
+};
 
 export interface TruckDocKind {
   kind: DocKind;

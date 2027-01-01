@@ -119,6 +119,7 @@ export async function plannableStock(warehouseId: string) {
       m3: sql<string>`sum(${receiptLots.totalVolumeM3} / ${receiptLots.boxCount})`,
       oldestReceivedAt: sql<string>`min(${receipts.receivedAt})`,
       lotIds: sql<string[]>`array_agg(distinct ${receiptLots.id})`,
+      receiptIds: sql<string[]>`array_agg(distinct ${receipts.id}::text)`,
       // A crate is ✅ only when EVERY lot inside is (a crate of an old lot and
       // a checked one vouches for nothing about the first).
       lotsChecked: sql<number>`count(DISTINCT ${receiptLots.id}) FILTER (WHERE ${checkState} = 'checked')`,
@@ -181,6 +182,7 @@ export async function plannableStock(warehouseId: string) {
     crates: crateRows.map((c) => ({
       crateId: c.crateId,
       code: c.code,
+      receiptIds: c.receiptIds,
       kind: c.kind,
       clientCode: c.clientCode,
       boxCount: Number(c.boxCount),

@@ -1073,6 +1073,12 @@ async function processEventBatch(): Promise<{ created: number; full: boolean }> 
         logger.error({ err, eventId: String(event.id) }, 'client VED tie failed');
       }
       try {
+        const { askClerksOnReceipt } = await import('../../wms/receipts/ask-morning');
+        await askClerksOnReceipt({ payload: event.payload as Record<string, unknown> });
+      } catch (err) {
+        logger.error({ err, eventId: String(event.id) }, 'prixod questions message failed');
+      }
+      try {
         const { handOverOnReceipt } = await import('../../wms/staff/handover');
         await handOverOnReceipt({ payload: event.payload as Record<string, unknown> });
       } catch (err) {

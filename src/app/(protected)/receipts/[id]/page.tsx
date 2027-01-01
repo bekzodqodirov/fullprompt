@@ -31,7 +31,6 @@ import {
   compositionsFor,
   isPaperDocument,
   lotTrucksFor,
-  mayWriteComposition,
   oneGoodPrefillFor,
 } from '@/modules/wms/receipts/lot-composition';
 import { isStale, tarkibLabel } from '@/modules/wms/receipts/composition-math';
@@ -66,7 +65,7 @@ import { reaskLineDrawn } from '@/modules/wms/receipts/reask-line';
 import { DOCUMENT_PHOTO } from '@/components/photo-grades';
 import { listPartners } from '@/modules/wms/partners/service';
 import { maySeeStaffMoney, payerView } from '@/modules/wms/partners/staff';
-import { tashkentDay } from '@/modules/platform/time/tashkent';
+import { tashkentMinute, tashkentDay } from '@/modules/platform/time/tashkent';
 import { tillOptionsFor } from '@/modules/wms/costing/till-props';
 import { costSightFor, mayReadCostAmounts, tillView } from '@/modules/wms/costing/cost-sight';
 import { mayPickTill } from '@/modules/wms/accounting/till-door';
@@ -115,10 +114,16 @@ import { clientInvoiceCard, type InvoiceHome } from '@/modules/wms/receipts/clie
 import { clientInvoiceReady } from '@/modules/wms/receipts/client-invoice-ready';
 import { CLIENT_INVOICE_TYPE } from '@/modules/wms/receipts/client-invoice-words';
 import { goodsPair } from '@/modules/platform/text/goods-pair';
-import { questionRows, maySendBack } from '@/modules/wms/receipts/questions';
+import { askedLately } from '@/modules/wms/receipts/work-ledger';
+import { clientSideOn, clientSides } from '@/modules/wms/receipts/client-side';
+import { CLIENT_INVOICE_OFFER_TYPE } from '@/modules/wms/receipts/client-side-rules';
+import { mayAnswerPapers, maySendBack, questionRows } from '@/modules/wms/receipts/questions';
+import { mayPassTruck, mayWriteTarkib } from '@/modules/wms/receipts/gate';
+import { receiptPapersReady } from '@/modules/wms/docrules/receipt';
+import { PapersPanel } from './papers-panel';
 import { QuestionsPanel } from './questions-panel';
 import { TurnLines } from './turn-lines';
-import { turnFace } from '../../savollar/words';
+import { turnFaces } from '../../savollar/words';
 
 export default async function ReceiptDetailPage({
   params,
@@ -240,7 +245,7 @@ export default async function ReceiptDetailPage({
   const compositions = await compositionsFor(lotIds);
   const goodPhotos = await goodPhotosFor(lotIds);
   const lotTrucks = await lotTrucksFor(db, lotIds);
-  const mayCompose = mayWriteComposition(actor.permissions);
+  const mayCompose = await mayWriteTarkib(actor.permissions);
   // What every list calls a composed lot (docs/TARKIB-TUZATISH.md §3).
   const zhOf = new Map(lots.map((l) => [l.id, l.productNameZh]));
   const shownRu = new Map(
@@ -718,6 +723,17 @@ export default async function ReceiptDetailPage({
   // file). null = a server one migration behind, or a prixod the door does not open for this reader: the ties are
   // then exactly yesterday's.
   const question = showTaxRefundRow ? ((await questionRows({ receiptIds: [id], now: new Date() }))[0] ?? null) : null;
+  // What the client said or sent himself (0183); an unread answer never costs the card.
+  const clientSide = question && client && (await clientSideOn()) ? ((await clientSides([id])).get(id) ?? null) : null;
+  const clientFiles =
+    clientSide && clientSide.offers > 0
+      ? await db
+          .select({ id: attachments.id, name: attachments.fileName })
+          .from(attachments)
+          .where(and(eq(attachments.entityType, CLIENT_INVOICE_OFFER_TYPE), eq(attachments.entityId, id)))
+          .orderBy(attachments.createdAt)
+      : [];
+  const papersOn = question !== null && (await receiptPapersReady());
   const tsv = await getTranslations('savollar');
   const askPhones =
     question && client
@@ -928,7 +944,7 @@ export default async function ReceiptDetailPage({
       )}
 
       {/* 1b. What the client has to be asked, and whose turn it is (0180). */}
-      {question && <TurnLines turns={[turnFace(question, tsv)]} />}
+      {question && <TurnLines turns={turnFaces(question, tsv)} />}
       {question && (
         <QuestionsPanel
           key={question.answers.goods ?? ''}
@@ -937,12 +953,32 @@ export default async function ReceiptDetailPage({
           unasked={question.unasked}
           returned={question.returned ? [question.returned.by, question.returned.reason].filter(Boolean).join(': ') : null}
           mayAnswer
-          mayReturn={maySendBack(actor) && question.turn !== 'ask'}
+          mayReturn={maySendBack(actor) && question.unasked.length === 0 && question.returned === null}
           phones={askPhones}
           taxLeaving={taxRefunded ? trLeaving : []}
           tiedInvoices={
             invoiceCard?.home && invoiceCard.home.id === id ? invoiceCard.home.prixods.filter((p) => p.id !== id).length : 0
           }
+          asked={question.askedAt && askedLately(question, new Date()) ? tashkentMinute(question.askedAt) : null}
+          client={
+            clientSide && {
+              said: clientSide.said,
+              files: clientFiles,
+              noChat: !clientSide.linked && clientSide.open && question.owed.some((one) => one.owner === 'ask'),
+            }
+          }
+        />
+      )}
+
+      {/* 1c. The papers both borders ask of it (0181) — for whoever sees the questions. */}
+      {question && papersOn && (question.papers.length > 0 || question.unasked.length === 0) && (
+        <PapersPanel
+          receiptId={id}
+          items={question.papers}
+          codeless={question.noTarkib > 0 || question.noCode > 0}
+          mayAnswer={mayAnswerPapers(actor)}
+          mayPass={await mayPassTruck(actor)}
+          ownFileIds={ownFileIds}
         />
       )}
 
@@ -1307,6 +1343,7 @@ export default async function ReceiptDetailPage({
                       state: view.state,
                       askable: view.askable,
                       byDocument: view.byDocument,
+                      noCode: compositions.get(lot.id)?.lines.some((line) => !line.tnvedCode) ?? false,
                       documentStale: view.documentStale,
                       person: view.person
                         ? {

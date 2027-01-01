@@ -201,8 +201,8 @@ describe('the two buttons', () => {
   it('«📎 Fayl qo‘shish» on every new row, under any of its types — lowercased, the one shape the parser takes', () => {
     for (const type of ['ReceiptConfirmed', 'UnquotedCargo', 'UnlinkedCargo']) {
       const rows = buttonsFor(type, { dealState: 'none', receiptId: ID.toUpperCase() });
-      expect(rows).toEqual([[{ text: '📎 Fayl qo‘shish', callback_data: `pf:${ID}` }]]);
-      const drawn = rows![0]![0] as { callback_data: string };
+      expect(rows).toEqual([[{ text: '📝 Savollarga javob', callback_data: `pq:o:${ID}` }], [{ text: '📎 Fayl qo‘shish', callback_data: `pf:${ID}` }]]);
+      const drawn = rows![1]![0] as { callback_data: string };
       expect(parseCallback(drawn.callback_data)).toEqual({ kind: 'receipt_files', receiptId: ID });
     }
     // The claim door's row too: its seller needs the papers as much.

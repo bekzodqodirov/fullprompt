@@ -34,6 +34,7 @@ import { stampFor } from '../staff/stamp';
 import { takeKpiSellerLocks } from '../staff/kpi-lock';
 import { dropFtlOnClientChangeTx, ftlReady } from '../ftl/service';
 import { dropInvoiceTiesTx } from './client-invoice';
+import { CLIENT_INVOICE_OFFER_TYPE } from './client-side-rules';
 import { clientInvoiceRefsReady } from './client-invoice-ready';
 import { factoryLotOf, lendLot, planFactoryReady, takeBackLot, type FactoryChange } from '../planning/factory';
 import { notifyFactoryChanges } from '../planning/factory-notice';
@@ -860,6 +861,10 @@ export async function assignReceiptClient(
     if (ftlOn) await dropFtlOnClientChangeTx(tx, receiptId, { ...ctx, warehouseId: warehouse.id });
     // Another person's cargo is not on this person's invoice (0172): the ties go, the mark is a person's to judge.
     if (invoiceRefsOn) await dropInvoiceTiesTx(tx, receiptId);
+    // …and a file the OLD client sent as his invoice stays a plain paper of the prixod, never the new one's offer (0183).
+    await tx.execute(sql`
+      UPDATE attachments SET entity_type = 'receipt' WHERE entity_type = ${CLIENT_INVOICE_OFFER_TYPE} AND entity_id = ${receiptId}::uuid
+    `);
 
     /**
      * The money follows the cargo.

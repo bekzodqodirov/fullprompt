@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { askerOf, daysLate, shareOut, turnOf, unasked, vedToday, type Answers } from '@/modules/wms/receipts/question-rules';
+import { askerOf, daysLate, owedOn, shareOut, turnOf, unasked, vedToday, type Answers, type WorkFacts } from '@/modules/wms/receipts/question-rules';
 
 /** Whose turn a prixod is (0180, docs/PRIXOD-TARTIBI.md) — the owner's «sotuvchi 1 kun, keyin VED 1 kun». */
 const none: Answers = { goods: null, customs: null, tax: null, special: null };
 const all: Answers = { goods: 'Krossovka 200 juft', customs: 'ours', tax: 'no', special: [] };
-const facts = (answers: Answers, more: Partial<{ returned: boolean; noTarkib: number; noCode: number }> = {}) => ({
-  answers, returned: false, lots: 2, noTarkib: 2, noCode: 0, ...more,
+const facts = (answers: Answers, more: Partial<Omit<WorkFacts, 'answers' | 'lots'>> = {}): WorkFacts => ({
+  answers, returned: false, lots: 2, noTarkib: 2, noCode: 0, openPapers: 0, noInvoice: false, refundWaits: false, objection: false, ...more,
 });
 
 describe('the turn', () => {
@@ -22,6 +22,19 @@ describe('the turn', () => {
   it('a tarkib on every lot answers «ichida nima bor»; on one of two it does not', () => {
     expect(unasked(facts({ ...all, goods: null }, { noTarkib: 0 }))).toEqual([]);
     expect(unasked(facts({ ...all, goods: null }, { noTarkib: 1 }))).toEqual(['goods']);
+  });
+});
+
+describe('what is still owed before «Tayyor»', () => {
+  const said = (more: Parameters<typeof facts>[1]) => owedOn(facts(all, { noTarkib: 0, ...more })).map((o) => `${o.owner}:${o.step}`);
+  it('a missing paper, the client’s invoice and a refund without papers each hold it, each on its own person', () => {
+    expect(said({})).toEqual([]);
+    expect(said({ openPapers: 2 })).toEqual(['ved:papers']);
+    expect(said({ openPapers: 1, noInvoice: true, refundWaits: true })).toEqual(['ved:papers', 'ask:invoice', 'logist:refund']);
+    expect(turnOf(facts(all, { noTarkib: 0, refundWaits: true }))).toBe('logist');
+  });
+  it('the VED is not asked for a tarkib before the answers, and the refund does not wait for them', () => {
+    expect(owedOn(facts({ ...all, special: null }, { openPapers: 1, refundWaits: true })).map((o) => o.owner)).toEqual(['ask', 'logist']);
   });
 });
 

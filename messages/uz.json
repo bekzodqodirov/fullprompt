@@ -759,6 +759,9 @@
       "tnved_ai_daily_limit": "Bojxona bo‘limidagi 🤖 tugmasi kuniga necha marta AI so‘rashi mumkin — butun kompaniya bo‘yicha (0 — o‘chirilgan)",
       "tarkib_ai_daily_limit": "«🤖 Fayldan to‘ldirish» kuniga necha marta AI ga hujjat o‘qitishi mumkin — butun kompaniya bo‘yicha; PDF, rasm va Excel — har bir o‘qish bitta sanaladi (0 — o‘chirilgan)",
       "cabinet_map_3d": "Mijoz kabinetidagi jonli 3D xarita va 3D karobkalar chiqsinmi (o‘chirilsa, mijozlar avvalgi oddiy xaritani ko‘radi)",
+      "client_prixod_side": "Mijozga rastamojka kimdaligi va invoysi bor-yo‘qligi ko‘rinsinmi: «yukingiz qabul qilindi» xabarida va kabinetda. Javobi prixodni o‘zgartirmaydi, sotuvchi yoki malumotchi tasdiqlaydi",
+      "prixod_gate": "Tayyor bo‘lmagan yuk Xitoydan chiqmasin: plan va «Jo‘natish» to‘xtaydi, faqat super admin va admin sababini yozib o‘tkazadi. Yoqilsa, tax refund va taqiqlangan tovar bo‘yicha ham logist o‘tkaza olmaydi",
+      "tarkib_ved_only": "Tarkibni faqat VED va admin yozsin (logist faqat ko‘radi)",
       "client_confirm_on_receipt": "Mijozga boradigan «yukingiz qabul qilindi» xabarida ✅ / ❌ tugmalari chiqsinmi (o‘chirilsa, xabar avvalgidek boradi; kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_reask_on_reweigh": "Yuk qayta tortilganda (og‘irlik, hajm yoki quti soni o‘zgarganda) mijozga yuborilgan savol eskirgan bo‘lsa — mijozga yangi savol o‘zi borsinmi (oxirgi tuzatishdan 10 daqiqa keyin; o‘chirilsa, kartadagi «Mijozdan so‘rash» ishlayveradi)",
       "client_ready_amount": "Yuk tayyor bo‘lganda mijozga to‘lov summasi ham aytilsinmi — «Yukingiz yetib keldi» xabarida, narx keyinroq yozilsa alohida bitta xabar bilan (har mashina uchun bir marta, eslatma yo‘q; narxi yozilmagan yuk haqida summa aytilmaydi)",
@@ -1014,10 +1017,15 @@
       "taxRefundAgent": "Tax refund agenti",
       "taxRefundReason": "Tax refund bo‘lmadi",
       "taxRefundOverride": "Tax refundsiz jo‘natildi",
+      "unreadyOverride": "Tayyor bo‘lmasdan o‘tkazildi",
+      "logistDeputy": "Logist o‘rinbosari",
       "contactStop": "Yozmang degan",
       "invoiceDraft": "Tahrirlangan invoys",
       "askGoods": "Ichida nima bor",
       "askCustoms": "Rastamojka",
+      "askClientSays": "Mijozning javobi",
+      "askWaiting": "Mijozdan so‘raldi",
+      "clientInvoiceOffer": "Mijoz yuborgan invoys",
       "askTax": "Tax refund javobi",
       "askSpecial": "Ruxsat talab qiladigan tovar",
       "askReturned": "VED qaytardi",
@@ -1387,6 +1395,7 @@
     },
     "errors": {
       "insufficient_stock": "Bo‘sh karobkalar yetarli emas",
+      "prixod_not_ready": "Tayyor bo‘lmagan prixodlar bor, plan yuborilmadi. Ularni olib tashlang yoki kamini to‘ldiring",
       "same_warehouse": "Skladlar bir xil",
       "validation": "Ma’lumotlarni tekshiring",
       "crate_not_available": "Yashik bu skladda emas yoki band",
@@ -1413,7 +1422,10 @@
     "roadAwaited": "{n} kutilmoqda",
     "roadCame": "{n} keldi",
     "roadMissed": "{n} kelmadi",
-    "truckNow": "Mashina hozir: {dest} — reja {planned} uchun tasdiqlangan"
+    "truckNow": "Mashina hozir: {dest} — reja {planned} uchun tasdiqlangan",
+    "notReadyCount": "{n} ta prixod tayyor emas",
+    "unreadyReason": "Baribir jo‘natish sababi (admin)",
+    "notReadyPicked": "Tanlangan {n} ta prixod «Tayyor» emas. Yuborsa bo‘ladi, lekin yetishmaganini ayting."
   },
   "costing": {
     "fxTitle": "Valyuta kurslari",
@@ -6556,7 +6568,8 @@
     "clientYesBasicNote": "faqat nomi va quti soni (og'irlik va hajm so'ralmagan)",
     "clientStaleMeasures": "Mijoz tasdiqlaganidan ({day}) keyin og'irlik yoki hajm o'zgardi — qayta so'rang",
     "clientYesOldMeasures": "Avval mijozning o'zi tasdiqlagan ({day}) — keyin og'irlik yoki hajm o'zgargan",
-    "askHintFull": "Mijozga shu prixoddagi barcha lotlar (tarkibi, og'irligi va hajmi bilan) va «✅ To'g'ri / ❌ Xato bor» tugmalari yuboriladi. Mijoz tovar nomi, quti soni, og'irligi va hajmini tasdiqlaydi."
+    "askHintFull": "Mijozga shu prixoddagi barcha lotlar (tarkibi, og'irligi va hajmi bilan) va «✅ To'g'ri / ❌ Xato bor» tugmalari yuboriladi. Mijoz tovar nomi, quti soni, og'irligi va hajmini tasdiqlaydi.",
+    "tarkibNoCode": "Tarkib yozilgan, lekin TNVED kodi yo‘q"
   },
   "threads": {
     "dockTab": "Ichki",
@@ -8131,6 +8144,9 @@
     "heldAgent": "🧾 Mashina jo‘natilmadi: bu yuklarda agent zavod guruhiga hali qo‘shilmagan",
     "heldPapers": "🧾 Mashina jo‘natilmadi: bu yuklarning tax refund hujjati hali tayyor emas",
     "heldOpen": "Tax refund ro‘yxatini ochish",
+    "heldReady": "❌ Mashina jo‘natilmadi: bu prixodlar hali «Tayyor» emas",
+    "heldReadyOpen": "Prixod savollarini ochish",
+    "heldReadyAsk": "Kamini to‘ldiring yoki adminga ayting: faqat u sababini yozib o‘tkazadi.",
     "heldAsk": "Logistga ayting: bosqichni belgilasin yoki o‘zi ruxsat bersin.",
     "passReason": "Baribir jo‘natish sababi",
     "pass": "Baribir jo‘natish"
@@ -8435,6 +8451,7 @@
       "departInvoiceNo": "Mijoz invoysi berilmadi: {name}, {prixods} ta prixod, {n} ta karobka",
       "departRefundYes": "Tax refund hujjatlari berildi: {n} ta prixod ({codes})",
       "departRefundNo": "Tax refund hujjatlari berilmadi: {n} ta prixod ({codes})",
+      "departUnreadyPassed": "Tayyor bo‘lmagan yuk bilan jo‘natildi",
       "departRefundPassed": "Tax refund tayyor bo‘lmasdan jo‘natildi",
       "unloaded": "Tushirish tugadi{missing, plural, =0 {} other {, # ta karobka chiqmadi}}",
       "closed": "Partiya yopildi",
@@ -8833,7 +8850,8 @@
       "PORT": "Portlovchi modda ruxsatnomasi",
       "QUROL": "Qurol va o‘q-dori ruxsatnomasi",
       "ROHS": "RoHS texnik reglamenti",
-      "WASTE": "Chiqindi yoki xavfli mahsulot bo‘lsa: ekologiya"
+      "WASTE": "Chiqindi yoki xavfli mahsulot bo‘lsa: ekologiya",
+      "X_BRAND": "Mashhur brend: huquq hujjati (商标授权)"
     },
     "how": {
       "X_BAN": "Bu tovar hech qanday hujjat bilan chiqmaydi. Mijozga oldindan ayting.",
@@ -8873,7 +8891,8 @@
       "PORT": "Sanoat xavfsizligi qo‘mitasi beradi.",
       "QUROL": "Ruxsatsiz mashinaga ortmang.",
       "ROHS": "Hali kuchga kirmagan, taxminan 2027-yil fevraldan talab qilinadi.",
-      "WASTE": "Oddiy yangi tovarga kerak emas."
+      "WASTE": "Oddiy yangi tovarga kerak emas.",
+      "X_BRAND": "Zavoddan brend egasining ruxsat xatini so‘rang. Usiz Xitoy bojxonasi yukni olib qo‘yadi."
     },
     "errors": {
       "pass_required": "Taqiqlangan tovarga faqat admin yoki logist ruxsat beradi.",
@@ -8881,7 +8900,23 @@
       "gone": "Bu hujjat ro‘yxatda yo‘q, sahifani yangilang.",
       "reason_required": "Sababini yozing.",
       "forbidden": "Bunga ruxsatingiz yo‘q.",
-      "server_behind": "Server yangilanmoqda, birozdan keyin qayta bosing."
+      "server_behind": "Server yangilanmoqda, birozdan keyin qayta bosing.",
+      "holder_required": "Kim olayotganini tanlang."
+    },
+    "prixodCodeless": "Tarkib yoki TNVED kodi to‘liq emas. Kod yozilgach, kerakli hujjatlar shu yerda chiqadi.",
+    "prixodOpen": "{n} ta hujjat tayyor emas. Shular bo‘lmaguncha prixod tayyor emas.",
+    "clientSaid": "Mijoz shunday tovar borligini aytgan.",
+    "onPrixods": "Prixodlarning o‘zida javob berilgan",
+    "getting": "Olinyapti",
+    "holderLabel": "Kim olyapti",
+    "dueLabel": "Qachon tayyor bo‘ladi",
+    "waiting": "Olyapti: {who}",
+    "waitingDue": "Olyapti: {who}, {day} gacha",
+    "holder": {
+      "us": "biz",
+      "client": "mijoz",
+      "factory": "zavod",
+      "agent": "agent"
     }
   },
   "clientSms": {
@@ -9049,6 +9084,49 @@
     }
   },
   "savollar": {
+    "deputy": {
+      "title": "Logist o‘rinbosari",
+      "hint": "Logist yo‘q kunlari uning ishini tanlangan VED qiladi: plan, mashina, tax refund. Muddat tugagach huquq o‘zi qaytadi.",
+      "who": "Kim",
+      "from": "Qaysi kundan",
+      "to": "Qaysi kungacha",
+      "save": "Belgilash",
+      "now": "Hozir: {name}, {from} dan {to} gacha",
+      "later": "Kutilyapti: {name}, {from} dan {to} gacha",
+      "stop": "To‘xtatish",
+      "done": "Saqlandi"
+    },
+    "markAsked": "So‘radim, mijoz javob bermadi",
+    "askedAt": "Mijozdan so‘ralgan: {at}",
+    "homeMine": "Prixodlar: sizning ishingiz",
+    "homeLate": "{n} tasi kechikdi",
+    "day": {
+      "title": "Kim nima qildi",
+      "hint": "Kunlik ish, prixodlar sonida. Mijozni yoki hujjatni kutish kechikishga kirmaydi.",
+      "given": "Berildi",
+      "done": "Qildi",
+      "left": "Qoldi",
+      "late": "Kechikdi",
+      "waiting": "Kutyapti",
+      "who": "Hodim",
+      "ask": "Mijozdan so‘rash",
+      "ved": "Tarkib va hujjatlar",
+      "logist": "Tax refund, qayta tortish",
+      "nobodyAsk": "Malumotchi (tayinlanmagan yoki bir nechta)",
+      "nobodyVed": "VED biriktirilmagan",
+      "nobodyLogist": "Logistlar",
+      "unfinished": "Xitoydan chala jo‘nadi",
+      "empty": "Bu kunda ish yo‘q",
+      "prev": "Oldingi kun",
+      "next": "Keyingi kun"
+    },
+    "clientSaidOurs": "Mijoz «pod klyuch» deb tanladi.",
+    "clientSaidClient": "Mijoz «o‘zim qilaman» deb tanladi.",
+    "clientConfirm": "Tasdiqlash",
+    "clientSent": "Mijoz invoys yubordi:",
+    "offerYes": "Invoys, qabul",
+    "offerNo": "Invoys emas",
+    "noChat": "Mijoz botda yo‘q: bu savollar unga bormaydi, telefonda so‘rang.",
     "title": "Prixod savollari",
     "hint": "Xitoyda turgan har prixod: hozir kimning navbati va nima yetishmaydi.",
     "search": "Kod, prixod, tovar yoki hodim",
@@ -9056,13 +9134,13 @@
     "empty": "Bu bo‘limda prixod yo‘q",
     "emptyMine": "Sizda bajarilmagan ish yo‘q",
     "unclaimed": "Egasiz yuk",
-    "missing": "Yetishmaydi",
     "tabs": {
       "mine": "Meniki",
       "ask": "Savol kutmoqda",
       "ved": "VEDda",
       "late": "Kechikkan",
-      "done": "Tugagan"
+      "done": "Tayyor",
+      "logist": "Logistda"
     },
     "short": {
       "goods": "tovar ro‘yxati",
@@ -9070,16 +9148,18 @@
       "tax": "tax refund javobi",
       "special": "batareya/suyuqlik/brend javobi",
       "tarkib": "tarkib",
-      "code": "TNVED kodi"
+      "code": "TNVED kodi",
+      "fix": "VED qaytardi",
+      "papers": "{n} ta hujjat",
+      "invoice": "mijozning invoysi",
+      "refund": "tax refund hujjati",
+      "objection": "mijoz «xato» dedi, qayta tortish kerak"
     },
-    "turn": "Navbat",
-    "turnDone": "Savollarga javob bor, tarkib va TNVED kodi yozilgan",
-    "whoSeller": "{name} (sotuvchi) mijozdan so‘raydi",
-    "whoClerk": "{name} (malumotchi) mijozdan so‘raydi",
-    "whoVed": "{name} (VED) tarkib va kod yozadi",
-    "whoVedInstead": "{name} (VED) tarkib va kod yozadi, {away} ishda yo‘q",
-    "whoVedNobody": "VED, lekin bu mijozga VED biriktirilmagan",
-    "inTime": "muddatida",
+    "whoSeller": "{name} (sotuvchi)",
+    "whoClerk": "{name} (malumotchi)",
+    "whoVed": "{name} (VED)",
+    "whoVedInstead": "{name} (VED, {away} ishda yo‘q)",
+    "whoVedNobody": "VED biriktirilmagan",
     "late": "{n} kun kechikdi",
     "unasked": "so‘ralmagan",
     "goods": "Ichida nima bor?",
@@ -9116,6 +9196,7 @@
       "validation": "Ma’lumot noto‘g‘ri",
       "forbidden": "Ruxsat yo‘q",
       "busy": "Hozir band, yana bir marta bosing",
+      "dates": "Sanalar noto‘g‘ri: 60 kundan oshmasin va bugundan oldin tugamasin",
       "not_a_ved": "Bu hodimda VED roli yo‘q",
       "nobody": "Kamida bitta VEDni belgilang"
     },
@@ -9137,6 +9218,9 @@
       "search": "Mijoz kodi yoki ismi",
       "prixods": "90 kunda {n} prixod"
     },
+    "ready": "Tayyor",
+    "notReady": "Tayyor emas",
+    "whoLogist": "Logist",
     "whoClerkNobody": "malumotchi (hali tayinlanmagan)",
     "noClerk": "Malumotchi tayinlanmagan: {n} ta prixodni hozircha siz so‘raysiz.",
     "noClerkDoor": "Hodimga rol berish"

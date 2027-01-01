@@ -20,6 +20,8 @@ import { FactorySumLine } from '@/components/factory-sum';
 import { planRoadReady, roadOfVersion } from '@/modules/wms/planning/road';
 import { planLinesView } from '@/modules/wms/planning/plan-lines';
 import { LotGoodsName } from '@/components/lot-goods-name';
+import { NotReadyChip } from '@/components/not-ready-chip';
+import { owesByReceipt } from '@/modules/wms/planning/readiness';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
 import { TruckName } from '@/components/truck-name';
 import { TruckLabels } from '@/components/truck-labels';
@@ -78,6 +80,10 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
     [...new Set(lines.map(({ line }) => line.lotId))],
     plan.originWarehouseId,
   );
+  // What each prixod still owes before «Tayyor»: read while the plan can still change, never on one already loaded.
+  const owes = ['draft', 'pending_agent', 'changes_requested'].includes(plan.status)
+    ? await owesByReceipt(lines.map(({ lot }) => lot.receiptId))
+    : new Map();
   // Yo'ldagi yuk (docs/YOLDAGI-YUK.md §9): each line's road part, and after
   // the approval what of it is still awaited, came, or never came.
   const roadByLine = current ? await roadOfVersion(db, await planRoadReady(), current.id) : new Map();
@@ -160,7 +166,7 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
             <div
               key={line.id}
               data-testid="plan-line"
-              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line py-1.5 text-sm last:border-0 sm:flex-nowrap"
+              className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-b border-line py-1.5 text-sm last:border-0"
             >
               <span className="font-mono font-extrabold text-brand-700">
                 {id.main}-{lot.letter}
@@ -211,6 +217,11 @@ export default async function PlanDetailPage({ params }: { params: Promise<{ id:
               <span className="whitespace-nowrap text-ink-500 max-sm:order-1">
                 {line.plannedKg} kg · {line.plannedM3} m³
               </span>
+              {owes.has(lot.receiptId) && (
+                <span className="order-2 basis-full">
+                  <NotReadyChip owes={owes.get(lot.receiptId)} />
+                </span>
+              )}
             </div>
             );
           })}

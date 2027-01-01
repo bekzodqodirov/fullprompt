@@ -4743,6 +4743,23 @@ export const receiptTaxRefund = pgTable('receipt_tax_refund', {
 });
 
 /**
+ * What the CLIENT said about a prixod in Telegram or the cabinet (0183): a proposal, settled when a colleague answers
+ * the question itself. One writer, wms/receipts/client-side.ts; read behind its own probe.
+ */
+export const receiptClientSays = pgTable('receipt_client_says', {
+  receiptId: uuid('receipt_id')
+    .primaryKey()
+    .references(() => receipts.id, { onDelete: 'cascade' }),
+  clientId: uuid('client_id')
+    .notNull()
+    .references(() => clients.id, { onDelete: 'cascade' }),
+  customs: text('customs').$type<'ours' | 'client'>().notNull(),
+  chatId: bigint('chat_id', { mode: 'bigint' }).notNull(),
+  saidAt: timestamp('said_at', { withTimezone: true }).notNull().defaultNow(),
+  settledAt: timestamp('settled_at', { withTimezone: true }),
+});
+
+/**
  * «Prixod savollari» (0180, docs/PRIXOD-TARTIBI.md) — what was answered, minus the two answers that already have a table
  * (`receipt_tax_refund`, `receipt_client_invoice`). SIDE table (#1381), read behind `questionsReady()`; one writer,
  * wms/receipts/questions.ts.
@@ -4993,6 +5010,42 @@ export const batchDocFiles = pgTable(
   (t) => [
     primaryKey({ columns: [t.batchId, t.kind, t.attachmentId] }),
     index('batch_doc_files_attachment_idx').on(t.attachmentId),
+  ],
+);
+
+/** What a person said about one paper of one PRIXOD (0181) — `batch_doc_checks` one step earlier. Writer: docrules/receipt.ts. */
+export const receiptDocChecks = pgTable(
+  'receipt_doc_checks',
+  {
+    receiptId: uuid('receipt_id').notNull().references(() => receipts.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    state: text('state').$type<'waiting' | 'ready' | 'not_needed'>().notNull(),
+    /** Who is getting it, while it is waited for. */
+    holder: text('holder').$type<'us' | 'client' | 'factory' | 'agent'>(),
+    due: date('due'),
+    note: text('note'),
+    codes: text('codes').array().notNull().default(sql`'{}'`),
+    checkedBy: uuid('checked_by').notNull().references(() => users.id),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.receiptId, t.kind] })],
+);
+
+/** Which of the prixod's files is the paper (0181). */
+export const receiptDocFiles = pgTable(
+  'receipt_doc_files',
+  {
+    receiptId: uuid('receipt_id').notNull().references(() => receipts.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    attachmentId: uuid('attachment_id')
+      .notNull()
+      .references(() => attachments.id, { onDelete: 'cascade' }),
+    addedBy: uuid('added_by').notNull().references(() => users.id),
+    addedAt: timestamp('added_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.receiptId, t.kind, t.attachmentId] }),
+    index('receipt_doc_files_attachment_idx').on(t.attachmentId),
   ],
 );
 

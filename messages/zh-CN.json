@@ -759,6 +759,9 @@
       "tnved_ai_daily_limit": "「报关」页的 🤖 按钮每天可调用 AI 的次数——全公司合计（0 表示关闭）",
       "tarkib_ai_daily_limit": "“🤖 从文件填写”每天可让 AI 读取文件多少次 — 全公司合计；PDF、照片和 Excel 每次读取都算一次（0 — 关闭）",
       "cabinet_map_3d": "客户端小程序是否显示实时 3D 地图和 3D 纸箱（关闭后客户看到原来的普通地图）",
+      "client_prixod_side": "是否向客户显示由谁清关、发票是否已收到（「货物已入库」消息和客户页面）。客户的回答不会改动入库单，由销售或信息员确认",
+      "prixod_gate": "未准备好的货物不离开中国：计划和发车会停止，只有超级管理员和管理员可注明原因放行。开启后物流员也不能就退税和禁运品放行",
+      "tarkib_ved_only": "成分只能由报关员和管理员填写（物流员只读）",
       "client_confirm_on_receipt": "发给客户的「货物已入库」消息下是否显示 ✅ / ❌ 按钮（关闭后消息照旧发送；卡片上的「询问客户」仍可使用）",
       "client_reask_on_reweigh": "货物重新称重（重量、体积或箱数变化）导致客户手中的确认问题过期时，是否自动重新发送问题（最后一次修改后 10 分钟；关闭后，卡片上的「询问客户」仍可使用）",
       "client_ready_amount": "货物可提时是否同时告知客户应付金额——写在「货物已到达」消息中；如价格稍后录入，则单独发送一条消息（每车一次，不催款；货物未定价时不提金额）",
@@ -1014,10 +1017,15 @@
       "taxRefundAgent": "退税代理",
       "taxRefundReason": "退税未办成",
       "taxRefundOverride": "未退税已发车",
+      "unreadyOverride": "未准备好仍放行",
+      "logistDeputy": "物流员代理",
       "contactStop": "要求不要联系",
       "invoiceDraft": "已编辑的发票",
       "askGoods": "货物内容",
       "askCustoms": "清关",
+      "askClientSays": "客户的回答",
+      "askWaiting": "已询问客户",
+      "clientInvoiceOffer": "客户发来的发票",
       "askTax": "退税答复",
       "askSpecial": "需许可货物",
       "askReturned": "报关退回",
@@ -1387,6 +1395,7 @@
     },
     "errors": {
       "insufficient_stock": "可用箱数不足",
+      "prixod_not_ready": "计划中有未准备好的入库单，计划未提交。请移除或补全",
       "same_warehouse": "仓库相同",
       "validation": "请检查数据",
       "crate_not_available": "木箱不在此仓库或已被占用",
@@ -1413,7 +1422,10 @@
     "roadAwaited": "待到 {n}",
     "roadCame": "已到 {n}",
     "roadMissed": "未到 {n}",
-    "truckNow": "车辆现在开往 {dest} — 计划是按 {planned} 审批的"
+    "truckNow": "车辆现在开往 {dest} — 计划是按 {planned} 审批的",
+    "notReadyCount": "{n} 个收货单未就绪",
+    "unreadyReason": "仍要发运的原因（管理员）",
+    "notReadyPicked": "已选 {n} 个收货单未就绪。可以提交，但请尽快补齐缺少的资料。"
   },
   "costing": {
     "fxTitle": "汇率",
@@ -6556,7 +6568,8 @@
     "clientYesBasicNote": "仅品名和箱数（未询问重量和体积）",
     "clientStaleMeasures": "客户确认（{day}）之后重量或体积发生了变化——请重新询问",
     "clientYesOldMeasures": "客户曾确认（{day}）——之后重量或体积已变化",
-    "askHintFull": "将向客户发送此入库单的所有批次（含明细、重量和体积）以及「✅ 正确 / ❌ 有误」按钮。客户确认品名、箱数、重量和体积。"
+    "askHintFull": "将向客户发送此入库单的所有批次（含明细、重量和体积）以及「✅ 正确 / ❌ 有误」按钮。客户确认品名、箱数、重量和体积。",
+    "tarkibNoCode": "已有成分，但缺少海关编码"
   },
   "threads": {
     "dockTab": "内部",
@@ -8131,6 +8144,9 @@
     "heldAgent": "🧾 未发车：这些货物的代理还没有加入工厂群",
     "heldPapers": "🧾 未发车：这些货物的退税单据还没有准备好",
     "heldOpen": "打开退税列表",
+    "heldReady": "❌ 车辆未发出：这些入库单尚未准备好",
+    "heldReadyOpen": "打开入库单问题",
+    "heldReadyAsk": "请补全，或告知管理员：只有管理员可注明原因放行。",
     "heldAsk": "请联系物流员标记阶段或由其放行。",
     "passReason": "仍要发车的原因",
     "pass": "仍要发车"
@@ -8435,6 +8451,7 @@
       "departInvoiceNo": "未交客户发票：{name}，{prixods} 个入库单，{n} 箱",
       "departRefundYes": "已交退税文件：{n} 个入库单（{codes}）",
       "departRefundNo": "未交退税文件：{n} 个入库单（{codes}）",
+      "departUnreadyPassed": "带未准备好的货物发车",
       "departRefundPassed": "退税未办好即发车",
       "unloaded": "卸车完成{missing, plural, =0 {} other {，缺 # 箱}}",
       "closed": "车次已关闭",
@@ -8833,7 +8850,8 @@
       "PORT": "爆炸物许可",
       "QUROL": "武器弹药许可",
       "ROHS": "RoHS技术法规",
-      "WASTE": "若为废物或危险品：环保要求"
+      "WASTE": "若为废物或危险品：环保要求",
+      "X_BRAND": "知名品牌：商标授权书"
     },
     "how": {
       "X_BAN": "任何文件都不能放行，请提前告知客户。",
@@ -8873,7 +8891,8 @@
       "PORT": "由工业安全委员会签发。",
       "QUROL": "无许可请勿装车。",
       "ROHS": "尚未生效，预计2027年2月起要求。",
-      "WASTE": "普通新品不需要。"
+      "WASTE": "普通新品不需要。",
+      "X_BRAND": "向工厂索取品牌方授权书。没有授权书，中国海关会扣货。"
     },
     "errors": {
       "pass_required": "禁止商品只能由管理员或物流员放行。",
@@ -8881,7 +8900,23 @@
       "gone": "清单已变，请刷新。",
       "reason_required": "请填写原因。",
       "forbidden": "无权限。",
-      "server_behind": "服务器更新中，请稍后重试。"
+      "server_behind": "服务器更新中，请稍后重试。",
+      "holder_required": "请选择办理方。"
+    },
+    "prixodCodeless": "成分或海关编码不完整。填写编码后，此处会显示所需文件。",
+    "prixodOpen": "{n} 份文件未就绪。未齐全前，该票货不算就绪。",
+    "clientSaid": "客户表示有此类货物。",
+    "onPrixods": "已在到货单中答复",
+    "getting": "办理中",
+    "holderLabel": "谁在办理",
+    "dueLabel": "预计完成日期",
+    "waiting": "办理方：{who}",
+    "waitingDue": "办理方：{who}，截止 {day}",
+    "holder": {
+      "us": "我们",
+      "client": "客户",
+      "factory": "工厂",
+      "agent": "代理"
     }
   },
   "clientSms": {
@@ -9049,6 +9084,49 @@
     }
   },
   "savollar": {
+    "deputy": {
+      "title": "物流员代理",
+      "hint": "物流员不在时，由所选报关员代理：计划、车辆、退税。到期后权限自动收回。",
+      "who": "人员",
+      "from": "开始日期",
+      "to": "结束日期",
+      "save": "指定",
+      "now": "当前：{name}，{from} 至 {to}",
+      "later": "待开始：{name}，{from} 至 {to}",
+      "stop": "停止",
+      "done": "已保存"
+    },
+    "markAsked": "已询问，客户未答复",
+    "askedAt": "已询问客户：{at}",
+    "homeMine": "入库单：您的任务",
+    "homeLate": "{n} 个已逾期",
+    "day": {
+      "title": "谁做了什么",
+      "hint": "当日工作，以入库单计。等待客户或文件不算逾期。",
+      "given": "分配",
+      "done": "完成",
+      "left": "剩余",
+      "late": "逾期",
+      "waiting": "等待中",
+      "who": "员工",
+      "ask": "询问客户",
+      "ved": "成分与文件",
+      "logist": "退税、重新称重",
+      "nobodyAsk": "信息员（未指定或多人）",
+      "nobodyVed": "未分配报关员",
+      "nobodyLogist": "物流员",
+      "unfinished": "未完成就离开中国",
+      "empty": "当天没有工作",
+      "prev": "前一天",
+      "next": "后一天"
+    },
+    "clientSaidOurs": "客户选择了「由我们清关」。",
+    "clientSaidClient": "客户选择了「自己清关」。",
+    "clientConfirm": "确认",
+    "clientSent": "客户发来了发票：",
+    "offerYes": "是发票，接收",
+    "offerNo": "不是发票",
+    "noChat": "客户未连接机器人：收不到这些问题，请打电话询问。",
     "title": "到货问题",
     "hint": "仍在中国的每票货：现在轮到谁处理、还缺什么。",
     "search": "客户代码、到货单、货物或员工",
@@ -9056,13 +9134,13 @@
     "empty": "此处没有到货单",
     "emptyMine": "您没有待处理事项",
     "unclaimed": "无主货",
-    "missing": "缺少",
     "tabs": {
       "mine": "我的",
       "ask": "待询问",
       "ved": "在报关员处",
       "late": "已逾期",
-      "done": "已完成"
+      "done": "已就绪",
+      "logist": "在物流处"
     },
     "short": {
       "goods": "货物清单",
@@ -9070,16 +9148,18 @@
       "tax": "是否退税",
       "special": "电池/液体/品牌",
       "tarkib": "成分明细",
-      "code": "海关编码"
+      "code": "海关编码",
+      "fix": "报关退回",
+      "papers": "{n} 份文件",
+      "invoice": "客户发票",
+      "refund": "退税文件",
+      "objection": "客户说有误，需重新称重"
     },
-    "turn": "轮到",
-    "turnDone": "已答复，成分和海关编码已填写",
-    "whoSeller": "{name}（销售）询问客户",
-    "whoClerk": "{name}（信息员）询问客户",
-    "whoVed": "{name}（报关）填写成分和编码",
-    "whoVedInstead": "{name}（报关）填写成分和编码，{away} 不在岗",
-    "whoVedNobody": "报关员，但该客户尚未指定人员",
-    "inTime": "未逾期",
+    "whoSeller": "{name}（销售）",
+    "whoClerk": "{name}（信息员）",
+    "whoVed": "{name}（报关）",
+    "whoVedInstead": "{name}（报关，{away} 不在岗）",
+    "whoVedNobody": "未指定报关员",
     "late": "逾期 {n} 天",
     "unasked": "未询问",
     "goods": "里面是什么？",
@@ -9116,6 +9196,7 @@
       "validation": "数据有误",
       "forbidden": "无权限",
       "busy": "正忙，请再点一次",
+      "dates": "日期不正确：不超过 60 天，且不早于今天结束",
       "not_a_ved": "该员工没有报关角色",
       "nobody": "请至少勾选一名报关员"
     },
@@ -9137,6 +9218,9 @@
       "search": "客户代码或姓名",
       "prixods": "90 天 {n} 票"
     },
+    "ready": "已就绪",
+    "notReady": "未就绪",
+    "whoLogist": "物流",
     "whoClerkNobody": "信息员（尚未指定）",
     "noClerk": "尚未指定信息员：目前有 {n} 票货由您询问。",
     "noClerkDoor": "给员工分配角色"

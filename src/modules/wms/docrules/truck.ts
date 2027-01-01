@@ -7,6 +7,8 @@ import { draftLines } from '../documents/invoice-draft';
 import { savedDraft } from '../documents/invoice-draft-service';
 import { invoiceSourceRows } from '../documents/ved-xlsx';
 import { banNeedsPass, docsByKind, isAsked, isBanKind, truckDirections, type DocDirection, type DocKind, type TruckDocKind } from './rule';
+import { NOTE_MIN } from './note';
+import { answeredAboard } from './receipt';
 import { docRulesReady, docsForCodes } from './service';
 
 /**
@@ -21,12 +23,16 @@ export interface TruckDocCheck {
   at: Date;
   /** Goods joined the kind since it was said: it is asked again. */
   stale: boolean;
+  /** Answered on the prixods themselves (0181), so nobody pressed it here. */
+  onPrixods?: true;
 }
 
 export interface TruckDocItem extends TruckDocKind {
   check: TruckDocCheck | null;
   /** The paper itself, attached here (the truck's own files). */
   files: { id: string; fileName: string; contentType: string; kind: string }[];
+  /** The same paper, attached on a prixod aboard (0181): opened here, removed there. */
+  prixodFiles: { id: string; fileName: string }[];
   /** Asked, and nobody has answered for the goods as they are now. */
   open: boolean;
 }
@@ -85,20 +91,24 @@ export async function truckDocs(batchId: string): Promise<TruckDocs | null> {
     .innerJoin(users, eq(users.id, batchDocChecks.checkedBy))
     .where(eq(batchDocChecks.batchId, batchId));
   const checkOf = new Map(checks.map((c) => [c.kind, c]));
+  const aboard = await answeredAboard(batchId);
   const items = docsByKind(coded, docs, dirs).map((item): TruckDocItem => {
     const papers = files.filter((f) => f.doc === item.kind).map(({ id, fileName, contentType, kind }) => ({ id, fileName, contentType, kind }));
     const row = checkOf.get(item.kind);
     const said = row && row.byFile && papers.length === 0 ? undefined : row;
-    const check = said
+    const early = aboard.get(item.kind);
+    const check: TruckDocCheck | null = said
       ? {
           state: said.state as TruckDocCheck['state'],
           note: said.note,
           by: said.by,
           at: said.at,
-          stale: item.codes.some((c) => !said.codes.includes(c.code)),
+          stale: item.codes.some((c) => !said.codes.includes(c.code) && !early?.codes.has(c.code)),
         }
-      : null;
-    return { ...item, check, files: papers, open: isAsked(item.level) && (check === null || check.stale) };
+      : early && item.codes.every((c) => early.codes.has(c.code))
+        ? { state: 'ready', note: null, by: null, at: new Date(0), stale: false, onPrixods: true }
+        : null;
+    return { ...item, check, files: papers, prixodFiles: (early?.files ?? []).map(({ id, fileName }) => ({ id, fileName })), open: isAsked(item.level) && (check === null || check.stale) };
   });
   const near = dirs.includes('uz_import')
     ? [...docs].filter(([, d]) => d.near.length > 0).map(([code, d]) => ({ code, kinds: d.near }))
@@ -110,7 +120,7 @@ export async function truckDocs(batchId: string): Promise<TruckDocs | null> {
   return { dirs, items, codeless, near, key };
 }
 
-export const NOTE_MIN = 3;
+export { NOTE_MIN };
 
 /**
  * «✓ Tayyor» / «Kerak emas» on one kind of paper; null takes the answer back. The answer is about the goods on the

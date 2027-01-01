@@ -39,6 +39,7 @@ import {
   RECEIPT_HISOB_BUTTON,
   receiptHisobPath,
 } from '../notifications/receipt-arrival';
+import { ASK_OPS, RECEIPT_ASK_BUTTON, type AskOp } from './receipt-ask';
 import { RECEIPT_FILES_BUTTON } from './receipt-files';
 import {
   appendLine,
@@ -424,7 +425,9 @@ export type BotCallback =
    */
   | { kind: 'receipt_files'; receiptId: string }
   | { kind: 'receipt_files_done'; receiptId: string }
-  | { kind: 'receipt_files_cancel'; receiptId: string };
+  | { kind: 'receipt_files_cancel'; receiptId: string }
+  /** A prixod's four questions — `pq:<op>:<receipt>` (0182, receipt-ask.ts). */
+  | { kind: 'receipt_ask'; op: AskOp; receiptId: string };
 
 /**
  * ✅ send · ✏️ edit · ❌ reject · 🙋 his · 💵 price · 🆕 lead · 👤 code · 🚫 personal · ✔ code confirmed ·
@@ -519,6 +522,8 @@ export const PRESS_REPEAT: Record<BotCallback['kind'], 'cas' | 'keyed' | 'prompt
   // and queues no second rewrite — and «✖ Bekor» (v) deletes an unconfirmed
   // lesson once.
   agent: 'cas',
+  // A prixod's questions: every answering button names the state it leaves behind; «o» and «g» only ask.
+  receipt_ask: 'cas',
   // «AI qutisi»: every op settles one row by a compare-and-set (a place given back, a take-over ended, a complaint
   // closed, a signal ticked) — a second press finds it settled and says so.
   agent_inbox: 'cas',
@@ -872,6 +877,10 @@ export function parseCallback(data: string): BotCallback | null {
     const kind = files[1] === 'ok' ? 'receipt_files_done' : files[1] === 'no' ? 'receipt_files_cancel' : 'receipt_files';
     return { kind, receiptId: files[2]! };
   }
+  const ask = /^pq:([a-z0-9]{1,2}):([0-9a-f-]{36})$/.exec(data);
+  if (ask && (ASK_OPS as readonly string[]).includes(ask[1]!)) {
+    return { kind: 'receipt_ask', op: ask[1] as AskOp, receiptId: ask[2]! };
+  }
   const approval = /^a:([01]):([0-9a-f-]{36})$/.exec(data);
   if (approval) {
     return {
@@ -969,6 +978,32 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   if (type === 'CalcPrefilled' && payload.add === true && typeof payload.requestId === 'string' && UUID.test(payload.requestId)) {
     return [[{ text: '➕ Shu so‘rovga qo‘shish', callback_data: `ca:${payload.requestId.toLowerCase()}` }]];
   }
+  // The questions' own messages (0182): one prixod, or the morning's list with a button for each.
+  if (type === 'ReceiptQuestions') {
+    // The client's own answer (0183): one press confirms it.
+    if (typeof payload.receiptId === 'string' && UUID.test(payload.receiptId)) {
+      const id = payload.receiptId.toLowerCase();
+      const all = { text: RECEIPT_ASK_BUTTON, callback_data: `pq:o:${id}` };
+      if (payload.clientSaid === 'ours' || payload.clientSaid === 'client') {
+        return [[{ text: '✅ Tasdiqlash', callback_data: `pq:${payload.clientSaid === 'ours' ? 'cu' : 'cc'}:${id}` }], [all]];
+      }
+      if (payload.invoiceOffer === true) {
+        return [
+          [{ text: '✅ Invoys, qabul', callback_data: `pq:ia:${id}` }, { text: '❌ Invoys emas', callback_data: `pq:ix:${id}` }],
+          [all],
+        ];
+      }
+    }
+    if (payload.ask === true && typeof payload.receiptId === 'string' && UUID.test(payload.receiptId)) {
+      return [[{ text: RECEIPT_ASK_BUTTON, callback_data: `pq:o:${payload.receiptId.toLowerCase()}` }]];
+    }
+    const asks = (Array.isArray(payload.asks) ? (payload.asks as { receiptId?: unknown; label?: unknown }[]) : []).filter(
+      (one): one is { receiptId: string; label?: unknown } => typeof one?.receiptId === 'string' && UUID.test(one.receiptId),
+    );
+    return asks.length > 0
+      ? asks.map((one) => [{ text: `📝 ${String(one.label ?? '')}`.slice(0, 40), callback_data: `pq:o:${one.receiptId.toLowerCase()}` }])
+      : null;
+  }
   // «Prixod keldi» (0146, receipt-arrival.ts): the first of its two buttons —
   // the second is the card link the drain lifts into «🔗 Bitim biriktirish».
   // Keyed on the row being the NEW message (`dealState`), so a prixod message
@@ -979,7 +1014,11 @@ export function buttonsFor(type: string, payload: Record<string, unknown>): BotB
   // calculation is the answer (`arrivalWantsHisob`) and only to an https origin.
   if (isReceiptArrival(type, payload) && typeof payload.receiptId === 'string' && UUID.test(payload.receiptId)) {
     const id = payload.receiptId.toLowerCase();
-    const rows: BotButton[][] = [[{ text: RECEIPT_FILES_BUTTON, callback_data: `pf:${id}` }]];
+    // The questions first (0182): the seller answers them where the cargo is announced.
+    const rows: BotButton[][] = [
+      [{ text: RECEIPT_ASK_BUTTON, callback_data: `pq:o:${id}` }],
+      [{ text: RECEIPT_FILES_BUTTON, callback_data: `pf:${id}` }],
+    ];
     const origin = httpsOrigin(process.env.APP_URL);
     if (origin && arrivalWantsHisob(type, payload)) {
       rows.push([{ text: RECEIPT_HISOB_BUTTON, url: `${origin}${receiptHisobPath(id)}` }]);

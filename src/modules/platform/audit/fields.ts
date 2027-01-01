@@ -156,6 +156,9 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   // VED and «ishda yo'q».
   askGoods: 'askGoods',
   askCustoms: 'askCustoms',
+  askClientSays: 'askClientSays',
+  askWaiting: 'askWaiting',
+  clientInvoiceOffer: 'clientInvoiceOffer',
   askTax: 'askTax',
   askSpecial: 'askSpecial',
   askReturned: 'askReturned',
@@ -168,6 +171,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   taxRefundAgent: 'taxRefundAgent',
   taxRefundReason: 'taxRefundReason',
   taxRefundOverride: 'taxRefundOverride',
+  unreadyOverride: 'unreadyOverride',
+  logistDeputy: 'logistDeputy',
   contactStop: 'contactStop',
   clientInvoice: 'clientInvoice',
   // The prixod whose client invoice this one is on (0172), and what was answered at «Jo‘natish» about the papers.

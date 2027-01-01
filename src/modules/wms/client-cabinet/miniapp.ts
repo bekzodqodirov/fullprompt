@@ -1,4 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
+import { cabinetPrixods, type CabinetPrixod } from './prixods';
 import { cabinetMap, type CabinetMapPlace } from './map';
 import { getSetting } from '@/modules/platform/settings/service';
 import { basemapAvailable } from '../tracking/basemap';
@@ -122,6 +123,8 @@ export interface CabinetPayload {
     manager?: CabinetContact | null;
     /** Where this code's ready-for-pickup boxes stand, by NAME. */
     readyPlaces?: { name: string; address: string | null }[];
+    /** Prixods still in China, with what is asked of the client (0183). */
+    prixods?: CabinetPrixod[];
   }[];
   locale: string | null;
   /** The chat's stored language choice; null when nobody has chosen. */
@@ -160,10 +163,15 @@ export interface CabinetPayload {
 export async function cabinetPayload(auth: CabinetAuth & { ok: true }): Promise<CabinetPayload> {
   const ids = auth.clients.map((c) => c.id);
   // One grouped read each for the whole chat, never one per code (#432).
-  const [managers, office, readyPlaces] = await Promise.all([
+  const [managers, office, readyPlaces, prixods] = await Promise.all([
     managersFor(ids, auth.chatId),
     officeContact(),
     readyPlacesFor(ids),
+    // An addition: a failed read of it never costs the customer the cabinet.
+    cabinetPrixods(ids).catch((err: unknown) => {
+      logger.error({ err }, 'cabinet prixods not read');
+      return new Map<string, CabinetPrixod[]>();
+    }),
   ]);
   const clients = await Promise.all(
     auth.clients.map(async (client) => {
@@ -187,6 +195,7 @@ export async function cabinetPayload(auth: CabinetAuth & { ok: true }): Promise<
         payments,
         manager: m ? { name: m.name, phone: m.phone, telegramUrl: m.telegramUrl } : null,
         readyPlaces: readyPlaces.get(client.id) ?? [],
+        prixods: prixods.get(client.id) ?? [],
       };
     }),
   );

@@ -5,6 +5,7 @@ import { logger } from '@/modules/platform/logger';
 import { plannableStock, roadStock, withRoad } from '@/modules/wms/planning/stock';
 import { planRoadReady } from '@/modules/wms/planning/road';
 import { openFactoryTrips, planFactoryReady } from '@/modules/wms/planning/factory';
+import { owesByReceipt } from '@/modules/wms/planning/readiness';
 import { db } from '@/modules/platform/db/client';
 
 const querySchema = z.object({ warehouseId: z.string().uuid() });
@@ -46,22 +47,30 @@ export async function GET(request: Request) {
     factoryHalf(query.data.warehouseId),
   ]);
   if (!road.on || url.searchParams.get('road') !== '1') {
-    return json(request, { ...stock, ...factory, roadOn: road.on });
+    return json(request, { ...stock, ...factory, ...(await readyHalf(stock)), roadOn: road.on });
   }
   try {
     const onRoad = await roadStock(query.data.warehouseId);
+    const lots = withRoad(stock.lots, onRoad.lots);
     return json(request, {
       ...stock,
       ...factory,
-      lots: withRoad(stock.lots, onRoad.lots),
+      ...(await readyHalf({ lots, crates: stock.crates })),
+      lots,
       roadOn: true,
       road: true,
       ...(factory.factoryOn ? {} : { factoryTrips: onRoad.factoryTrips }),
     });
   } catch (err) {
     logger.error({ err, warehouseId: query.data.warehouseId }, '[plan-road] road half failed');
-    return json(request, { ...stock, ...factory, roadOn: true, roadFailed: true });
+    return json(request, { ...stock, ...factory, ...(await readyHalf(stock)), roadOn: true, roadFailed: true });
   }
+}
+
+/** What each prixod on the list still owes before «Tayyor» — keyed by prixod, the unready ones only. */
+async function readyHalf(stock: { lots: readonly { receiptId?: string }[]; crates: readonly { receiptIds: string[] }[] }) {
+  const ids = [...stock.lots.flatMap((lot) => lot.receiptId ?? []), ...stock.crates.flatMap((crate) => crate.receiptIds)];
+  return { owes: Object.fromEntries(await owesByReceipt(ids)) };
 }
 
 /** The factory half of the answer — never the reason the shelf list fails. */

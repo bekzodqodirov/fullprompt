@@ -1268,6 +1268,41 @@
       "when": 1785190000159,
       "tag": "0180_prixod_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 181,
+      "version": "7",
+      "when": 1785190000160,
+      "tag": "0181_prixod_papers",
+      "breakpoints": true
+    },
+    {
+      "idx": 182,
+      "version": "7",
+      "when": 1785190000161,
+      "tag": "0182_prixod_ask",
+      "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1785190000162,
+      "tag": "0183_client_side",
+      "breakpoints": true
+    },
+    {
+      "idx": 184,
+      "version": "7",
+      "when": 1785190000163,
+      "tag": "0184_prixod_work",
+      "breakpoints": true
+    },
+    {
+      "idx": 185,
+      "version": "7",
+      "when": 1785190000164,
+      "tag": "0185_logist_deputy",
+      "breakpoints": true
     }
   ]
 }

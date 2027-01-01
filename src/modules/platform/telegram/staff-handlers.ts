@@ -146,6 +146,7 @@ import { sendNote } from './note-send';
 import { buttonLabel, splitMessage } from './limits';
 import { activeDraft, lingerFor } from './task-draft';
 import { closeReceiptFiles } from './receipt-files';
+import { askPress, askTyped } from './receipt-ask-door';
 import {
   cancelReceiptFilesPress,
   doneReceiptFilesPress,
@@ -589,6 +590,11 @@ export function registerStaffBot(bot: Bot): void {
     // (#939); the door is wms's, asked by dynamic import inside.
     if (parsed.kind === 'receipt_files') {
       await openReceiptFilesPress(ctx, chatId, parsed.receiptId);
+      return;
+    }
+    // The four questions of a prixod (0182). BEFORE the approval guard (#939).
+    if (parsed.kind === 'receipt_ask') {
+      await askPress(ctx, chatId, parsed.op, parsed.receiptId);
       return;
     }
     if (parsed.kind === 'receipt_files_done') {
@@ -1136,6 +1142,13 @@ export function registerStaffBot(bot: Bot): void {
       if (!staff) return next();
       await draftText(ctx, chatId, draft);
       return;
+    }
+
+    // The goods of a prixod, typed after «✍️ Ichida nima borini yozish» (0182): below every live collector, above the
+    // reply door — the prompt asks for a reply, and that reply is this answer. Never a forward.
+    if (!ctx.message.forward_origin && !escapesIntake(ctx.message.text)) {
+      const target = ctx.message.reply_to_message;
+      if (await askTyped(ctx, chatId, { text: ctx.message.text, date: ctx.message.date, replyTo: target?.message_id ?? null })) return;
     }
 
     // The AI sotuvchi's ONE text slot (0138, regression-6): his edited reply,

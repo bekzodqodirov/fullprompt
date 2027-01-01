@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
+import { departCodeless } from './depart';
 
 /**
  * «Sanab yuklash» in the browser (0112, the owner's Q1-Q7): the office's
@@ -171,7 +172,7 @@ test('over the plan asks for a reason, then loads with the ⚠ mark; finish and 
 
   await page.getByTestId('finish-loading').click();
   page.once('dialog', (d) => void d.accept());
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   // The depart button is itself labelled 🚀; the departure line is drawn
   // only once the truck has left.
   await expect(page.getByTestId('batch-facts')).toBeVisible({ timeout: 15_000 });

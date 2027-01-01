@@ -24,7 +24,7 @@ export interface DepartQuestions {
   invoices: DepartInvoice[];
   taxRefund: { count: number; codes: string[] } | null;
   /** The papers nobody has answered for (docs/TOVAR-HUJJATLARI.md §5). */
-  docs: { key: string; items: { kind: DocKind; level: DocLevel; codes: string[] }[]; /** Prohibited goods nobody cleared: an admin or a logist sends them, with a reason. */ ban: boolean; mayPass?: boolean } | null;
+  docs: { key: string; items: { kind: DocKind; level: DocLevel; codes: string[] }[]; /** Prohibited goods nobody cleared: an admin or a logist sends them, with a reason. */ ban: boolean; mayPass?: boolean; /** Goods with no TNVED code: nobody could say what they need. */ codeless?: string[] } | null;
 }
 
 /** As the browser posts them. */
@@ -42,7 +42,7 @@ export interface DepartAnswers {
 export interface DepartAnswersRecord {
   invoices: (Omit<DepartInvoice, 'id'> & { given: boolean })[];
   taxRefund: { given: boolean; count: number; codes: string[] } | null;
-  docs?: { given: boolean; kinds: DocKind[]; note: string | null };
+  docs?: { given: boolean; kinds: DocKind[]; note: string | null; codeless?: string[] };
 }
 
 export const DOCS_NOTE_MIN = 3;
@@ -60,7 +60,7 @@ export function answered(questions: DepartQuestions, answers: unknown): DepartAn
     invoices: questions.invoices.map(({ id, ...invoice }) => ({ ...invoice, given: given[id] as boolean })),
     taxRefund: questions.taxRefund ? { ...questions.taxRefund, given: posted.taxRefund as boolean } : null,
     ...(questions.docs
-      ? { docs: { given: posted.docs as boolean, kinds: questions.docs.items.map((item) => item.kind), note: note || null } }
+      ? { docs: { given: posted.docs as boolean, kinds: questions.docs.items.map((item) => item.kind), note: note || null, ...(questions.docs.codeless?.length ? { codeless: questions.docs.codeless } : {}) } }
       : {}),
   };
 }

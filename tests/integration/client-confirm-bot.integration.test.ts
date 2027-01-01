@@ -64,7 +64,7 @@ const lot = { P1: '', P2: '', T: '' };
 const longLots: string[] = [];
 const storedKeys: string[] = [];
 const madeBoxes: string[] = [];
-const saved = { app: process.env.APP_URL, setting: undefined as unknown };
+const saved = { app: process.env.APP_URL, setting: undefined as unknown, side: undefined as unknown };
 
 const logist = (): LotCheckActor => ({ id: staffId, permissions: new Set(['plans.manage']), warehouseScoped: false, warehouseIds: [] });
 const ctx = () => ({ actorId: staffId, ip: null, userAgent: 'client-confirm-bot.integration' });
@@ -171,6 +171,9 @@ beforeAll(async () => {
   process.env.APP_URL = APP;
   saved.setting = await getSetting('client_confirm_on_receipt');
   await setSetting('client_confirm_on_receipt', true, null);
+  // The customs rows of 0183 have their own file (client-side.integration.test.ts); this one pins the ✅ / ❌ alone.
+  saved.side = await getSetting('client_prixod_side');
+  await setSetting('client_prixod_side', false, null);
   const people = await db.select({ id: users.id }).from(users).where(eq(users.active, true)).limit(1);
   staffId = people[0]!.id;
   const [wh] = await db
@@ -238,6 +241,7 @@ afterAll(async () => {
   }
   if (whId) await db.update(warehouses).set({ active: false }).where(eq(warehouses.id, whId));
   await setSetting('client_confirm_on_receipt', saved.setting as boolean, null);
+  await setSetting('client_prixod_side', saved.side as boolean, null);
   if (saved.app === undefined) delete process.env.APP_URL;
   else process.env.APP_URL = saved.app;
   h.restore();

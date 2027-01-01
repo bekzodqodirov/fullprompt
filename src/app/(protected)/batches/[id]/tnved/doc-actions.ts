@@ -6,7 +6,7 @@ import { isUuidShaped } from '@/modules/platform/audit/fields';
 import { isServerBehind } from '@/modules/platform/db/errors';
 import { AuthError } from '@/modules/platform/rbac/authorize';
 import { authorizeOnBatch } from '@/modules/wms/batches/batch-authorize';
-import { mayOverrideTrackGate } from '@/modules/wms/receipts/tax-refund-track-door';
+import { mayPassTruck } from '@/modules/wms/receipts/gate';
 import { isDocKind } from '@/modules/wms/docrules/rule';
 import { addTruckDocFile, setTruckDoc } from '@/modules/wms/docrules/truck';
 
@@ -41,7 +41,7 @@ export async function setTruckDocAction(
       actorId: door.actor.id,
       ...(await requestMeta()),
       warehouseId: door.batch.originWarehouseId,
-    }, mayOverrideTrackGate(door.actor));
+    }, await mayPassTruck(door.actor));
     revalidatePath(`/batches/${batchId}/tnved`);
     return answer === 'ok' ? { ok: true } : { ok: false, error: answer };
   } catch (err) {

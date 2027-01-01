@@ -91,6 +91,24 @@ test('the VED has it, sends it back with a reason, and the seller answers', asyn
   await expect(page.getByTestId('receipt-turn')).toContainText('VED Demo');
 });
 
+test('the client’s «batareya» is a paper already: the VED says who is getting it, then that it is here', async ({ page }) => {
+  await login(page, VED);
+  await page.goto(`/receipts/${receiptId}`);
+  const papers = page.getByTestId('receipt-papers');
+  await expect(papers).toHaveAttribute('data-open', '1');
+  await expect(page.getByTestId('receipt-papers-codeless')).toBeVisible();
+  const battery = page.getByTestId('receipt-paper');
+  await expect(battery).toHaveAttribute('data-kind', 'X_BATT');
+  await page.getByTestId('receipt-paper-wait').click();
+  await page.getByTestId('receipt-paper-holder').selectOption('factory');
+  await page.getByTestId('receipt-paper-save').click();
+  await expect(page.getByTestId('receipt-paper-check')).toBeVisible();
+  await expect(battery).toHaveAttribute('data-open', 'true');
+  await fitsTheScreen(page);
+  await page.getByTestId('receipt-paper-ready').click();
+  await expect(battery).toHaveAttribute('data-open', 'false');
+});
+
 test('the warehouse is drawn no questions, and the list bounces it home', async ({ page }) => {
   await login(page, YW_MANAGER);
   await page.goto(`/receipts/${receiptId}`);

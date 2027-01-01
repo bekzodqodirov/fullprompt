@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { departCodeless } from './depart';
 
 /**
  * M3 e2e (logist, phone): plan with a partial lot → agent Excel → changes
@@ -81,7 +82,7 @@ test('plan → approve → load → depart lifecycle', async ({ page }) => {
   await page.getByTestId('finish-loading').click();
   await expect(page.getByText(/1/).first()).toBeVisible({ timeout: 10_000 });
   page.once('dialog', (d) => void d.accept()); // depart confirm
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   // The depart button ITSELF is labelled 🚀, so waiting for 🚀 proved nothing:
   // on a slow runner the next goto landed while the action was still in
   // flight, the card read `loading`, and the in_transit-only controls never

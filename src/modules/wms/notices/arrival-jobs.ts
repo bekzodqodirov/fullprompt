@@ -39,7 +39,9 @@ import {
 } from './client-push';
 import { issuedFacts, receivedFacts } from './client-summary';
 import { claimReadyAmount, markReadyAmountTold, NOTICE_READY_AMOUNT, readyAmountFor, readyAmountSpoken } from './ready-amount';
-import { issuedText, pushLotName, receivedText } from './client-text';
+import { clientSideOn, clientSides, NOTICE_INVOICE_1, NOTICE_INVOICE_3, NOTICE_INVOICE_AGAIN } from '../receipts/client-side';
+import { asksInvoice, mayChoose, type ClientSide } from '../receipts/client-side-rules';
+import { invoiceReminderText, issuedText, pushLotName, receivedText } from './client-text';
 import { clientAskFacts, clientAskOffer, NOTICE_LOT_ASK, NOTICE_LOT_REASK } from '../receipts/client-confirm';
 import { askFits, askText } from '../receipts/client-confirm-text';
 import { reaskSendable, recordReaskSent } from '../receipts/client-reask';
@@ -156,13 +158,15 @@ async function prepareReceived(notice: NoticeRow, client: ClientRow): Promise<Pr
     logger.warn({ err, receiptId: notice.refId }, 'client confirm offer failed — the push goes without buttons');
     return null;
   });
+  // Who clears customs and where his invoice is (0183): said where the cargo is announced, asked where nobody knows.
+  const side = await sideOf(notice.refId);
   return {
     render: (locale) => {
-      const plain = receivedText(summary, locale);
+      const plain = receivedText(summary, locale, { side });
       if (!confirm) return { text: plain, caption: plain };
       // The question's words follow its SCOPE (0146): `full` asks about the
       // kilos and cubic metres the lines above print, and its tag covers them.
-      const asking = receivedText(summary, locale, { ask: confirm.scope });
+      const asking = receivedText(summary, locale, { ask: confirm.scope, side });
       const fits = visibleLength(asking) <= MAX_CAPTION_CHARS;
       // A FULL question (0146) is never sent without its words: its ✅ is
       // recorded as «the weight and the volume too», and a client must have
@@ -177,8 +181,42 @@ async function prepareReceived(notice: NoticeRow, client: ClientRow): Promise<Pr
       // the question alone.
       return { text: asking, caption: fits ? asking : plain };
     },
-    keyboard: { lotId: facts.lotIds[0] ?? null, confirm: confirm ? { receiptId: confirm.receiptId, tag: confirm.tag } : null },
+    keyboard: { lotId: facts.lotIds[0] ?? null, confirm: confirm ? { receiptId: confirm.receiptId, tag: confirm.tag } : null, side: side && pushSide(side) },
     photo: await firstLotPhoto(facts.lotIds),
+  };
+}
+
+/** The prixod's customs and invoice as the client sees them — null when switched off, unread, or the cargo has left China. */
+async function sideOf(receiptId: string): Promise<ClientSide | null> {
+  try {
+    if (!(await clientSideOn())) return null;
+    const side = (await clientSides([receiptId])).get(receiptId);
+    return side?.open ? side : null;
+  } catch (err) {
+    logger.warn({ err, receiptId }, 'the client’s side was not read — the push goes without it');
+    return null;
+  }
+}
+const pushSide = (side: ClientSide) => ({ receiptId: side.receiptId, choose: mayChoose(side), invoice: asksInvoice(side) });
+
+/** «📄 Invoysingiz kerak» — proved again at send time: still his to give, still not given. */
+async function prepareInvoiceReminder(notice: NoticeRow, client: ClientRow): Promise<PreparedPush | Skip> {
+  const side = await sideOf(notice.refId);
+  if (!side) return { skip: 'not_asked' };
+  if (side.clientId !== notice.clientId) return { skip: SKIP_CLIENT_CHANGED };
+  if (!asksInvoice(side)) return { skip: 'invoice_given' };
+  const facts = await receivedFacts(notice.clientId, notice.refId);
+  if ('skip' in facts) return facts;
+  const { lines, receiptNumber, warehouseName, receivedAt } = facts.summary;
+  const goods = `${lines[0]?.name ?? ''}${lines.length > 1 ? ` +${lines.length - 1}` : ''}`;
+  const kind = notice.kind === NOTICE_INVOICE_AGAIN ? 'again' : notice.kind === NOTICE_INVOICE_3 ? 'third' : 'first';
+  return {
+    render: (locale) => ({
+      text: invoiceReminderText({ clientCode: client.clientCode, receiptNumber, warehouseName, receivedAt, goods, kind }, locale),
+      caption: null,
+    }),
+    keyboard: { lotId: facts.lotIds[0] ?? null, side: { receiptId: side.receiptId, choose: false, invoice: true } },
+    photo: null,
   };
 }
 
@@ -244,6 +282,9 @@ const PREPARERS: Record<string, Preparer> = {
   [NOTICE_LOT_ASK]: prepareLotAsk,
   [NOTICE_LOT_REASK]: prepareLotReask,
   [NOTICE_READY_AMOUNT]: prepareReadyAmount,
+  [NOTICE_INVOICE_1]: prepareInvoiceReminder,
+  [NOTICE_INVOICE_3]: prepareInvoiceReminder,
+  [NOTICE_INVOICE_AGAIN]: prepareInvoiceReminder,
 };
 
 /** The kinds this sweep claims — exactly the ones it can render. */
@@ -289,6 +330,7 @@ async function deliverNotice(notice: NoticeRow, now: Date, photos: PhotoBreaker)
           lotId: prepared.keyboard.lotId,
           contact: true,
           confirm: prepared.keyboard.confirm ?? null,
+          side: prepared.keyboard.side ?? null,
         })
       : null;
     const result = await pushToChat({ chatId, message: prepared.render(locale), keyboard, photo, silent });

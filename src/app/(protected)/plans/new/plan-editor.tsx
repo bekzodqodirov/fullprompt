@@ -12,6 +12,8 @@ import { LotCheckChip } from '@/components/lot-check-chip';
 import { LotGoodsName } from '@/components/lot-goods-name';
 import { chipFace, type CheckFilter, type LotCheckState } from '@/modules/wms/receipts/lot-check-face';
 import { TaxRefundChip } from '@/components/tax-refund-chip';
+import { NotReadyChip } from '@/components/not-ready-chip';
+import type { OwesStep } from '@/modules/wms/planning/readiness';
 import { TruckName } from '@/components/truck-name';
 import { labelList, TruckLabels } from '@/components/truck-labels';
 import { addSums, factoryPickKey, type FactoryOwner, type OpenFactoryTrip } from '@/modules/wms/planning/factory-view';
@@ -103,9 +105,14 @@ interface StockCrate {
   lotsTotal?: number;
   lotsChecked?: number;
   lotsAsked?: number;
+  /** The prixods inside; absent from a snapshot cached before 0181. */
+  receiptIds?: string[];
   /** Of its member lots, the ones a tax-refund prixod's (0153); absent = no chip. */
   lotsTaxRefund?: number;
 }
+
+/** A figure under the goods on a phone; its unit is drawn there, where the column's heading is not. */
+const CELL = 'max-md:order-2 max-md:px-0 max-md:py-1 max-md:text-xs';
 
 /** A crate is ✅ only when every lot inside is; ❓ when one is asked here. */
 function crateCheck(crate: StockCrate, askable: boolean): LotCheckState | undefined {
@@ -183,6 +190,8 @@ export function PlanEditor({
    */
   const [trOnly, setTrOnly] = useState(false);
   const [trOn, setTrOn] = useState(false);
+  /** What each unready prixod still owes (docs/PRIXOD-TARTIBI.md) — a warning beside the row, never a gate. */
+  const [owes, setOwes] = useState<Record<string, OwesStep[]>>({});
   /** The list did not load — said, never drawn as an empty warehouse. */
   const [stockFailed, setStockFailed] = useState(false);
   /** The first answer for this origin has arrived (ok or failed) — before it, «loading», never «empty». */
@@ -240,6 +249,8 @@ export function PlanEditor({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorLot, setErrorLot] = useState<string | null>(null);
+  // The plan holds cargo that is not «Tayyor» and the reader may pass it (part 6).
+  const [passing, setPassing] = useState<string | null>(null);
 
   useEffect(() => {
     // Origin changed: empty the table immediately (leaving the old origin's
@@ -292,6 +303,7 @@ export function PlanEditor({
             askable?: boolean;
             checks?: boolean;
             taxRefund?: boolean;
+            owes?: Record<string, OwesStep[]>;
             roadOn?: boolean;
             roadFailed?: boolean;
             factoryTrips?: FactoryTripView[];
@@ -304,6 +316,7 @@ export function PlanEditor({
           setAskable(Boolean(data.askable));
           setChecksOn(Boolean(data.checks));
           setTrOn(Boolean(data.taxRefund));
+          setOwes(data.owes ?? {});
           setRoadOn(Boolean(data.roadOn));
           setRoadFailed(Boolean(data.roadFailed));
           setFactoryTrips(data.factoryTrips ?? []);
@@ -451,6 +464,13 @@ export function PlanEditor({
     loaded && !stockFailed
       ? [...selection.keys()].filter((lotId) => !lots.some((lot) => lot.lotId === lotId))
       : [];
+  /** Ticked prixods that are not «Tayyor»: said beside the send button, so nobody learns it from the border. */
+  const unready = new Set(
+    [
+      ...lots.filter((lot) => (selection.get(lot.lotId) ?? 0) > 0).flatMap((lot) => lot.receiptId ?? []),
+      ...stockCrates.filter((crate) => selectedCrates.has(crate.crateId)).flatMap((crate) => crate.receiptIds ?? []),
+    ].filter((id) => owes[id]),
+  ).size;
   const factoryLoads = useMemo(() => pickableLoads(factory), [factory]);
   /** The same for a factory pick: its trip did not load, closed, or went to another truck. */
   const unseenFactory =
@@ -524,6 +544,7 @@ export function PlanEditor({
         lines: [...selection.entries()].map(([lotId, boxCount]) => ({ lotId, boxCount })),
         crateIds: [...selectedCrates],
         road,
+        unreadyReason: passing?.trim() || undefined,
         factory: [...factoryPicks].flatMap((key) => {
           const load = factoryLoads.get(key);
           return load ? [{ pickupId: load.pickupId, clientId: load.clientId, marking: load.marking }] : [];
@@ -532,11 +553,12 @@ export function PlanEditor({
       if (res.ok) router.push(`/plans/${res.planId}`);
       else {
         setError(res.error ?? 'error');
+        if (res.error === 'prixod_not_ready' && res.canPass) setPassing((was) => was ?? '');
         // «Not enough» names the lot and what IS there (`lotId:free`).
         const [lotId, free] = (res.detail ?? '').split(':');
         const lot = lots.find((l) => l.lotId === lotId);
         setErrorLot(
-          res.error === 'factory_gone' || res.error === 'factory_taken'
+          res.error === 'factory_gone' || res.error === 'factory_taken' || res.error === 'prixod_not_ready'
             ? (res.detail ?? null)
             : lot && free !== undefined
             ? `${codeIdentity(lot.marking, lot.clientCode).main}-${lot.letter} · ${free}`
@@ -576,7 +598,7 @@ export function PlanEditor({
   };
 
   return (
-    <div className="space-y-3 pb-28">
+    <div className="space-y-3 pb-44">
       <div className="card flex flex-wrap items-center gap-2 !p-3">
         <select
           data-testid="plan-origin"
@@ -775,6 +797,11 @@ export function PlanEditor({
                 )}
                 {/* A crate carrying a tax-refund prixod's lot (0153) — plain text, the row is a button. */}
                 {(crate.lotsTaxRefund ?? 0) > 0 && <TaxRefundChip label={ttr('chip')} testId="crate-tax-refund" />}
+                {(crate.receiptIds ?? []).some((id) => owes[id]) && (
+                  <span className="text-2xs font-semibold text-warn" data-testid="crate-not-ready">
+                    ❌ {t('notReadyCount', { n: (crate.receiptIds ?? []).filter((id) => owes[id]).length })}
+                  </span>
+                )}
                 <span className="ml-auto whitespace-nowrap font-mono text-xs">
                   {crate.kg}kg {crate.m3}m³
                 </span>
@@ -789,8 +816,8 @@ export function PlanEditor({
 
       <div className="card !p-0">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm" id="plan-stock-table">
-            <thead>
+          <table className="w-full text-sm max-md:block md:min-w-[720px]" id="plan-stock-table">
+            <thead className="max-md:hidden">
               <tr className="border-b border-line-strong bg-surface-sunken text-left text-xs uppercase tracking-wide text-ink-500">
                 <th className="p-2">📷</th>
                 <th className="p-2">{t('code')}</th>
@@ -808,7 +835,7 @@ export function PlanEditor({
                 <th className="p-2 text-center">{t('take')}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="max-md:block">
               {shownLots.map((lot) => {
                 const count = selection.get(lot.lotId) ?? 0;
                 // Yo'ldagi yuk: the road's free part, while the box is ticked.
@@ -826,16 +853,18 @@ export function PlanEditor({
                 return (
                   <tr
                     key={lot.lotId}
-                    className={`border-b border-line ${count > 0 ? 'bg-brand-50' : ''}`}
+                    // On a phone a row is a small card: the photo and the code, the count under the thumb, then the goods and
+                    // the figures. The table needed 720 px, so the box to type in was off the screen.
+                    className={`border-b border-line max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:px-2 max-md:py-2 ${count > 0 ? 'bg-brand-50' : ''}`}
                   >
-                    <td className="p-1.5">
+                    <td className="p-1.5 max-md:p-0">
                       {lot.photoId ? (
                         <LightboxImg attachmentId={lot.photoId} className="h-10 w-10 rounded object-cover" />
                       ) : (
                         <span className="text-gray-300">—</span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap p-2 font-mono font-extrabold text-brand-700">
+                    <td className="whitespace-nowrap p-2 font-mono font-extrabold text-brand-700 max-md:min-w-0 max-md:flex-1 max-md:p-0">
                       {id.main}-{lot.letter}
                       {id.sub && (
                         <span className="block font-sans text-2xs font-normal text-ink-500">
@@ -908,10 +937,11 @@ export function PlanEditor({
                     </td>
                     {/* The cell keeps its width; the NAME shortens inside it and
                         a tarkib's «+N» never does (LotGoodsName). */}
-                    <td className="max-w-44 p-2">
+                    <td className="p-2 max-md:order-1 max-md:basis-full max-md:px-0 max-md:pb-0 md:max-w-44">
                       <LotGoodsName zh={lot.productNameZh} ru={lot.productNameRu} />
+                      <NotReadyChip owes={lot.receiptId ? owes[lot.receiptId] : undefined} />
                     </td>
-                    <td className="p-2 text-right font-semibold">
+                    <td className={`p-2 text-right font-semibold ${CELL} max-md:after:content-['_📦']`}>
                       {count > 0 ? (
                         <span className="text-brand-700">
                           {count}
@@ -927,20 +957,20 @@ export function PlanEditor({
                         </span>
                       )}
                     </td>
-                    <td className="p-2 text-right">{Math.round(lot.perBoxKg * 10) / 10}</td>
+                    <td className={`p-2 text-right ${CELL} max-md:after:content-['_kg/📦']`}>{Math.round(lot.perBoxKg * 10) / 10}</td>
                     <td
-                      className={`p-2 text-right font-semibold ${count > 0 ? 'text-brand-700' : ''}`}
+                      className={`p-2 text-right font-semibold ${CELL} max-md:after:content-['_kg'] ${count > 0 ? 'text-brand-700' : ''}`}
                     >
                       {Math.round(kg)}
                     </td>
-                    <td className={`p-2 text-right ${count > 0 ? 'text-brand-700' : ''}`}>
+                    <td className={`p-2 text-right ${CELL} max-md:after:content-['_m³'] ${count > 0 ? 'text-brand-700' : ''}`}>
                       {Math.round(m3 * 100) / 100}
                     </td>
-                    <td className="p-2 text-right">
+                    <td className={`p-2 text-right ${CELL}`}>
                       <DensityBadge density={density} thresholds={densityThresholds} />
                     </td>
-                    <td className="p-2 text-right text-ink-500">{lot.daysInStock ?? '—'}</td>
-                    <td className="p-1.5 text-center">
+                    <td className="p-2 text-right text-ink-500 max-md:hidden">{lot.daysInStock ?? '—'}</td>
+                    <td className="p-1.5 text-center max-md:p-0">
                       <div className="inline-flex items-center gap-1">
                         {/* ✓ keeps its meaning — the SHELF — so ticking the
                             box never quietly adds a road part to a lot taken
@@ -1077,6 +1107,12 @@ export function PlanEditor({
           {errorLot && <span className="block font-mono text-xs">{errorLot}</span>}
         </p>
       )}
+      {passing !== null && (
+        <label className="label block">
+          {t('unreadyReason')}
+          <input className="input mt-1" value={passing} maxLength={300} data-testid="plan-unready-reason" onChange={(e) => setPassing(e.target.value)} />
+        </label>
+      )}
 
       <div className="pb-safe fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface-raised shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
         <div className="mx-auto max-w-4xl space-y-2 px-4 py-2.5">
@@ -1113,6 +1149,11 @@ export function PlanEditor({
           {!totals.whole && (
             <p className="text-xs font-semibold text-warn" data-testid="plan-total-unknown">
               ⚠ {tf('totalUnknown')}
+            </p>
+          )}
+          {unready > 0 && (
+            <p className="text-xs font-semibold text-warn" data-testid="plan-not-ready">
+              ❌ {t('notReadyPicked', { n: unready })}
             </p>
           )}
           <button

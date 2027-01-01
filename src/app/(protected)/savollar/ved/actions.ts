@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { requestMeta } from '@/modules/platform/auth/session';
 import { getActor } from '@/modules/platform/rbac/authorize';
 import { isServerBehind } from '@/modules/platform/db/errors';
+import { endDeputy, setDeputy } from '@/modules/wms/receipts/deputy';
+import { calendarDay } from '@/modules/platform/time/tashkent';
 import { setAway, setClientVed, shareClients, VedError, type VedRefusal } from '@/modules/wms/receipts/client-ved';
 
 /** Which VED works which client (0180): the staff list's own grant, asked by the page and again here. */
@@ -39,4 +41,14 @@ export async function setClientVedAction(clientId: unknown, userId: unknown): Pr
 export async function setAwayAction(userId: unknown, away: unknown): Promise<VedActionResult> {
   if (typeof userId !== 'string' || typeof away !== 'boolean') return { ok: false, error: 'validation' };
   return press((ctx) => setAway(userId, away, ctx));
+}
+
+/** The logist's stand-in for set dates (0185). */
+export async function setDeputyAction(userId: unknown, from: unknown, to: unknown): Promise<VedActionResult> {
+  const days = [from, to].map((day) => calendarDay(typeof day === 'string' ? day : null));
+  if (!z.string().uuid().safeParse(userId).success || !days[0] || !days[1]) return { ok: false, error: 'validation' };
+  return press((ctx) => setDeputy({ userId: userId as string, from: days[0]!, to: days[1]! }, new Date(), ctx));
+}
+export async function endDeputyAction(): Promise<VedActionResult> {
+  return press((ctx) => endDeputy(ctx));
 }

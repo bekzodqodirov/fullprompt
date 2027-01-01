@@ -1,5 +1,6 @@
 'use client';
 
+import { CabinetPrixodCard } from './cabinet-prixod';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   boxWord,
@@ -334,6 +335,13 @@ export function CabinetApp() {
     setState({ kind: 'ready', blob, data: got.data, focus });
   };
 
+  /** After an answer: the server's word, under the same screen — a failed re-read leaves what is drawn. */
+  const reread = async () => {
+    if (state.kind !== 'ready') return;
+    const got = await fetchPayload(state.blob);
+    if (got.ok) setState((cur) => (cur.kind === 'ready' ? { ...cur, data: got.data } : cur));
+  };
+
   /**
    * The language, from inside the app — the bot's 🌐 Til through the same
    * writer (`/api/cabinet/locale`). The screen switches at once; if the
@@ -525,6 +533,15 @@ export function CabinetApp() {
                   locale={locale}
                   onBalance={() => openTab('balance')}
                 />
+                {(client.prixods ?? []).length > 0 && (
+                  <>
+                    <h3 className="cab-code">{t.sideTitle}</h3>
+                    {client.prixods!.map((prixod) => (
+                      <CabinetPrixodCard key={prixod.receiptId} prixod={prixod} t={t} locale={locale} initData={blob} reload={reread} />
+                    ))}
+                    <h3 className="cab-code">{t.tabCargo}</h3>
+                  </>
+                )}
                 {client.cargo.length === 0 ? (
                   <p className="cab-empty">
                     <span className="cab-empty-icon">📦</span>

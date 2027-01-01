@@ -1,5 +1,77 @@
 # CHANGELOG
 
+## 2027-01-01 — Tayyor bo'lmagan yukni to'xtatish va logist o'rinbosari (6-bo'lak)
+
+Qaroringiz: tayyor bo'lmagan yukni faqat siz va admin o'tkazadi, tarkibni faqat VED va admin yozadi, logist yo'q kuni o'rnida VED turadi.
+Migratsiya bor: 0185. **Ikkala cheklov ham o'chirilgan holda keladi, siz yoqmaguningizcha hech narsa o'zgarmaydi.**
+
+- **Sozlamalar → `prixod_gate`** (ikki hafta ogohlantirishdan keyin yoqing): Xitoydan chetga chiqadigan planga «Tayyor» bo'lmagan prixod qo'shilmaydi,
+  «Jo'natish» ham to'xtaydi va qaysi prixodlar ekanini aytadi. Faqat siz va admin sababini yozib o'tkazasiz, sabab tarixda qoladi. Shu yoqilganda
+  logist tax refund va taqiqlangan tovar bo'yicha ham o'tkaza olmaydi.
+- **Sozlamalar → `tarkib_ved_only`** (VEDlar bir hafta o'zlari yozib ko'nikkandan keyin yoqing): logist tarkibni faqat ko'radi.
+- **Logist o'rinbosari**: «Prixod savollari → Mijozlar va VED» sahifasida VEDni va sanalarni tanlaysiz. O'sha kunlari u plan tuzadi, mashina jo'natadi,
+  logistga boradigan xabarlar unga boradi. Muddat tugagach huquq o'zi qaytib olinadi.
+- Xitoy ichidagi reyslar hech qachon to'xtamaydi.
+
+## 2027-01-01 — Kim nima qildi (5-bo'lak)
+
+So'rovingiz: «ishchilar qiladgan ishi kunlik ishi nomalum bardak korinyabti». Migratsiya bor: 0184. Yukni to'xtatmaydi.
+
+- **Ertalab 09:20 da har hodimga o'z ro'yxati**: sotuvchiga so'raladigan prixodlar, VEDga tarkib va hujjatlar, logistga tax refund va qayta tortish.
+  Bosh sahifada ham «Prixodlar: sizning ishingiz» qatori bor.
+- **Kechqurun 19:40 da sizga jadval**: har hodimga nechta prixod berildi, nechtasini qildi, nechtasi qoldi, nechtasi kechikdi. Istalgan kun uchun
+  «Prixod savollari» ichida «Kim nima qildi» sahifasida ham turadi, uni siz va adminlar ko'radi.
+- **Mijozni kutish kechikish emas**: «⏳ So'radim, mijoz javob bermadi» bosilsa, o'sha kun va ertasi «kutyapti» deb sanaladi, keyin yana so'rash kerak.
+- **Xitoydan chala jo'nagan yuk** jadvalda nomi bilan: nimasi yetishmay ketgani yozilgan.
+- Ishni haqiqatda kim qilgan bo'lsa, o'shaning nomiga yoziladi: tarkibni boshqa odam yozsa, jadvalda o'sha odam ko'rinadi.
+
+## 2027-01-01 — Mijoz ham ko'radi va javob beradi (4-bo'lak)
+
+So'rovingiz: «bu malumotlar ham klientda korinib tursin pod klyuch? Yokida rastamojka ozingizda invoce berilgan yokida bering? Ogohlantirish. Va
+malumotni tekshirib oling kilo kub larni». Migratsiya bor: 0183. Yukni to'xtatmaydi.
+
+- **«Yukingiz qabul qilindi» xabarida va kabinetda**: rastamojkani kim qilishi va invoys bor-yo'qligi. Hali noma'lum bo'lsa, mijoz «Pod klyuch» yoki
+  «O'zim qilaman»ni bosadi.
+- **Invoys**: «O'zim qilaman» degan mijozdan darrov so'raladi, faylni botga yoki kabinetga yuboradi. Kelmasa, bir kundan va uch kundan keyin eslatiladi,
+  faqat kunduzi.
+- **Mijozning javobi prixodni o'zi o'zgartirmaydi**: sotuvchiga (yoki malumotchiga) xabar boradi, bitta tugma bilan tasdiqlaydi. Yuborilgan fayl ham «Invoys,
+  qabul» bosilgandan keyin invoys bo'ladi; «Invoys emas» bosilsa, mijozdan qayta so'raladi.
+- **Kilo va kub**: tekshirish tugmalari kabinetda ham bor. «Xato bor» desa, skladchiga «qayta torting» xabari boradi va prixod hal bo'lguncha «Tayyor»
+  bo'lmaydi.
+- **Mijozga ko'rinmaydi**: tax refund, guruh va agent, litsenziya ishlari, TNVED kodi, kim kechikkani.
+- Mijoz botda bo'lmasa, prixod kartasida «mijoz botda yo'q, telefonda so'rang» deb turadi.
+
+O'chirish kerak bo'lsa: Sozlamalar, `client_prixod_side`.
+
+## 2027-01-01 — Savollar Telegramda (3-bo'lak)
+
+Savolingiz: «sotuvchi prixodni qanday toldiradi telegram botdanmi». Migratsiya bor: 0182. Yukni to'xtatmaydi.
+
+- **«Prixod keldi» xabarida «📝 Savollarga javob» tugmasi**: bosilsa, 4 savol bitta xabarda chiqadi. Rastamojka, tax refund va batareya/suyuqlik/kukun/
+  brend tugma bilan, ichida nima borligi yozib yuboriladi. Javob o'sha zahoti prixod kartasiga tushadi, hammasi yozilsa navbat VEDga o'tadi.
+- **Malumotchiga** sotuvchisi yo'q yoki super admin akkauntidagi mijozning yuki kelgan zahoti xabar boradi, o'sha tugma bilan.
+- **Har kuni 09:20 da eslatma**: kim qaysi prixodni so'rashi kerakligi, har biriga tugma. Birinchi kun sotuvchiga, bir kun kechiksa malumotchiga ham,
+  ikki kun kechiksa sizga ham. Kuniga bitta xabar, kutayotgan narsa bo'lmasa, xabar bormaydi.
+- VED «Ma'lumot yetmaydi» deb qaytarsa, xabarning o'zida javob berish tugmasi bor.
+
+**Shart**: hodimning Telegrami tizimga ulangan bo'lishi kerak, ulanmaganiga xabar bormaydi.
+
+## 2027-01-01 — Prixodning hujjatlari va «Tayyor» belgisi (2-bo'lak)
+
+So'rovingiz: «ozbekistonga kirishiga tosqinlik qiladgan sertifikatlar … htoydan chiqishiga qarshilik qiladgan shular prixodni tayyor
+bolishidan oldin bilaylik». Migratsiya bor: 0181. Bu bo'lak ham **yukni to'xtatmaydi**: nima yetishmasligini oldindan aytadi.
+
+- **Prixod kartasida ikki ro'yxat**: Xitoydan chiqishga va O'zbekistonga kirishga qaysi hujjat kerak. VED TNVED kodini yozishi bilan chiqadi, yuk hali
+  Xitoy skladida turganda. Mijoz «batareya bor» yoki «brend» degan bo'lsa, kod yozilmasdan ham chiqadi.
+- **Har hujjatga javob**: «Tayyor» (faylini biriktirsa bo'ladi), «Kutilyapti» (kimdan va qaysi kunga) yoki «Kerak emas» (sababi bilan). Keyin
+  kod o'zgarsa, savol qayta ochiladi.
+- **«✅ Tayyor» / «❌ Tayyor emas»**: prixod faqat to'rtta savolga javob, tarkib, kod, hujjatlar, mijoz invoysi va tax refund hujjati bor bo'lsa tayyor.
+  Kim nima qarzdorligi yoniga yozilgan.
+- **Plan**: har qatorda nima yetishmasligi, tugma ustida tanlangan tayyor bo'lmagan prixodlar soni. Telefonda plan endi kartochkalar bilan: son yoziladigan
+  joy ekranda turadi.
+- **«Jo'natish»**: TNVED kodi yo'q tovarlar nomi bilan aytiladi. Oldin kodsiz yuk indamay ketardi.
+- Tarkib yozilgan, lekin kodi yo'q yukda yashil belgi o'rniga «Tarkib yozilgan, TNVED kodi yo'q» turadi.
+
 ## 2027-01-01 — Prixod savollari: kimning navbati, nima yetishmaydi (1-bo'lak)
 
 So'rovingiz: «prixodda malumot toldirishda logist va ved aralashib qolyabti … tayyor emas yuklar tax refundsz ketb qolyabti»,

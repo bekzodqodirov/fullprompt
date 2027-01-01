@@ -12630,3 +12630,45 @@ permits, so no answer has two homes.
 never given the job.
 2193. **The malumotchi is a role beside any other job, and nobody's work is the admins' work** (`isClerk`): the owner chooses the person later. The grant is
 asked before the warehouse rule, or a keeper given the role could answer nothing.
+2194. **The papers are asked of the PRIXOD, one step before the truck** (0181 `receipt_doc_checks`, `docrules/receipt.ts`): 0176 asked when the cargo was
+already loaded. The truck reads these answers (`answeredAboard`) and asks only about what nobody answered here.
+2195. **What the client SAID asks for a paper before any code does** (`SPECIAL_DOCS`), and settles a rule that only guessed («maybe» → «need»).
+2196. **An answer is given for the codes it saw**: a code added later under the same kind re-opens it (`stale`). A paper being fetched is late by its own
+date, never by the VED's day.
+2197. **«Tayyor» is DERIVED** (`owedOn`), never stored: every step has one owner (ask / ved / logist), and the card, the list and the plan print the same
+steps. No new column can disagree with the work.
+2198. **A good without a TNVED code is named at «Jo'natish»** (`codeless`): the rules are found by code, so an uncoded good had asked nothing at all.
+2199. **The plan warns and does not stop** (`planning/readiness.ts`, fail-soft): stopping is part 6, switched on by the owner after two weeks. On a phone a
+row of the plan is a card; its units are CSS, so no test and no copy reads them.
+2200. **The bot answers a prixod's questions through the card's own door and writer** (0182, `receipts/ask-bot.ts` → `answerQuestions`): nothing the site
+refuses can be written from Telegram.
+2201. **A button says the state it leaves, never «turn it over»** (`sb` / `xb`): a press delivered twice after a restart changes nothing. The last mark taken
+back is «not asked»; «none of them» has its own button.
+2202. **The typed goods are a durable wait above the reply door** (`receipt_goods`): the prompt asks for a reply, and a task or AI wait armed later wins.
+2203. **One morning message per person, not per prixod** (`receipt_ask_daily`, 09:20): seller the next day, the malumotchi from a day late, the owner from the
+second, and the owner at once about what nobody else holds.
+2204. **What the client says is a proposal with a home of its own** (0183 `receipt_client_says`, attachments of type `client_invoice_offer`): the prixod's
+facts stay the staff's. The seller confirms through `answerQuestions`, and any staff answer settles what the client said.
+2205. **The identity is the chat and the cargo is in China**: every press, upload and cabinet row re-reads both (`sideOfChat`). One word answers «not
+yours», «gone» and «left China».
+2206. **A file is an invoice when a colleague says so**: until then it counts neither as given nor as missing, so nobody is reminded about a file that is
+being looked at, and no papers are made on a photo of a carton. A client correction turns the old client's file into a plain paper.
+2207. **A reminder is claimed once per kind** (`invoice_1`, `invoice_3`): cargo first seen after three days gets one message, not two; only between 10 and 18
+Tashkent time.
+2208. **«Xato bor» holds the readiness, not the truck** (`owedOn` step `objection`, the lot card's own sentence): the keepers are told to weigh again, the
+logist or the VED closes it. The client's silence holds nothing.
+2209. **The ledger remembers, it does not decide** (0184 `prixod_work`, `receipts/work-ledger.ts`): `owedOn` stays the one sentence; the sweep writes down when
+each step began and ended. An arrival and an answer are synced at once, so work done within minutes is counted.
+2210. **The unit of the day is the PRIXOD, not the step**: four questions answered on one prixod are one job, done only when nothing of that side is left.
+2211. **«Done» is the hand that did it** (`closerSql`): the answer's and the tarkib's own author; where the work names nobody, whoever's it was. One
+person wrote 95 of 111 tarkibs under three roles, and a table crediting the holder would have hidden that.
+2212. **Waiting for the client is not lateness** (`receipt_ask_waits`): a press good for that day and the next. The logist's stages have no agreed day, so
+they are never late. What leaves China still owed is «chala jo'nadi», nobody's «done».
+2213. **Two switches, both shipped off** (`receipts/gate.ts`: `prixod_gate`, `tarkib_ved_only`): the owner's two weeks of warnings and the VEDs' week of writing
+end on different days. Turning one on moves no data.
+2214. **The gate stands at the plan AND at «Jo'natish»**: a quick truck has no plan, and a plan approved before the switch has unready cargo in it. Only a
+truck leaving China for abroad is judged (`trackNeedFor` = papers). A factory load has no prixod yet and is judged at the truck.
+2215. **With the gate on, the logist's pass goes everywhere** (`mayPassTruck`): one door for the tax refund, the prohibited goods and the readiness, or the
+narrowest of the three would be walked round through the widest.
+2216. **The stand-in holds an ordinary role for set days** (0185, `receipts/deputy.ts`, `lendRoleTx`): every door, list and message already asks the role. A
+join added to the login path would have put a missing migration between everybody and the system. Whoever already was a logist keeps it.

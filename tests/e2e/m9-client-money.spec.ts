@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { departCodeless } from './depart';
 
 /**
  * The owner's money round: a truck-wide cost is entered once, the pricing
@@ -67,7 +68,7 @@ test('cost → price → margin, and the client card knows which trip', async ({
   await page.goto(batchUrl);
   await page.getByTestId('finish-loading').click();
   page.once('dialog', (d) => void d.accept());
-  await page.getByTestId('depart-batch').click();
+  await departCodeless(page);
   // The depart button is itself labelled 🚀; the departure line is drawn
   // only once the truck has left.
   await expect(page.getByTestId('batch-facts')).toBeVisible({ timeout: 15_000 });

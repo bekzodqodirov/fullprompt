@@ -85,6 +85,7 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   ['late-queues', async (b) => (await import('../../wms/tracking/silent-jobs')).registerLateQueueWorker(b)],
   // «🧾 Tax refund» — the China-leaving truck's reminder (0153, docs/TAX-REFUND-BITIMSIZ.md §J6).
   ['tax-refund-morning', async (b) => (await import('../../wms/receipts/tax-refund-track-alerts')).registerTaxRefundMorningWorker(b)],
+  ['receipt-ask-morning', async (b) => (await import('../../wms/receipts/ask-morning')).registerReceiptAskMorningWorker(b)],
   ['tax-refund', async (b) => (await import('../../wms/receipts/tax-refund-jobs')).registerTaxRefundSweepWorker(b)],
   // The Chinese name of every tarkib line (0155, docs/TARKIB-XITOYCHA.md §1).
   ['tarkib-zh', async (b) => (await import('../../wms/receipts/tarkib-zh-jobs')).registerTarkibZhWorker(b)],
@@ -94,6 +95,9 @@ export const WORKER_REGISTRATIONS: [string, (boss: PgBoss) => Promise<void>][] =
   ['birthdays', async (b) => (await import('../broadcast/jobs')).registerBirthdayWorker(b)],
   ['meta-leads', async (b) => (await import('../../wms/crm/meta-jobs')).registerMetaLeadWorker(b)],
   ['stale-automation', async (b) => (await import('../automation/stale-jobs')).registerStaleAutomationWorker(b)],
+  ['prixod-work', async (b) => (await import('../../wms/receipts/work-ledger')).registerPrixodWorkWorkers(b)],
+  ['logist-deputy', async (b) => (await import('../../wms/receipts/deputy')).registerDeputyWorker(b)],
+  ['client-invoice-reminders', async (b) => (await import('../../wms/receipts/client-side')).registerInvoiceReminderWorker(b)],
   ['client-notices', async (b) => (await import('../../wms/notices/arrival-jobs')).registerClientNoticeWorker(b)],
   ['calc-overdue', async (b) => (await import('../../wms/calc/jobs')).registerCalcWorker(b)],
   ['calc-review', async (b) => (await import('../../wms/calc/jobs')).registerCalcReviewWorker(b)],
